@@ -3,3 +3,4 @@ stat points 99999, talent points 500, run speeds up to x5, auto picks on.
 Editing this file triggers a redeploy.
 - 2026-12-13: all 2nd-job specialization branches unlocked
 - 2026-12-13: 1st-job talent points after promotion raised
+- 2026-12-13: both skill paths learnable
