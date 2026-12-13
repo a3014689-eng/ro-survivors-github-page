@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createWorldBoss } from "../server/world-boss.mjs";
 import { createPartyServer } from "../server/party-server.mjs";
 import {
-  WORLD_BOSS_MAX_POINTS_PER_SEC, WORLD_BOSS_RESERVE, WORLD_BOSS_RUN_SECS, WORLD_BOSS_FEED_KEEP, WORLD_BOSS_FEED_SHOWN, WORLD_BOSS_PLAYER_SHARE, WORLD_BOSS_OVERFLOW_RATE, worldBossWindow,
+  WORLD_BOSS_MAX_POINTS_PER_SEC, WORLD_BOSS_MIN_POOL, WORLD_BOSS_POOL_SCALE, WORLD_BOSS_RESERVE, WORLD_BOSS_RUN_SECS, WORLD_BOSS_FEED_KEEP, WORLD_BOSS_FEED_SHOWN, WORLD_BOSS_PLAYER_SHARE, WORLD_BOSS_OVERFLOW_RATE, worldBossWindow,
   worldBossPhase, worldBossPoints, worldBossPoolTake, nextWorldBossPool, validWorldBossRequest,
 } from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-protocol.js";
 import {
@@ -21,12 +21,12 @@ const PID = "player-aaaaaaaaaaaa", OTHER = "player-bbbbbbbbbbbb", KEY = `anon:${
 const report = (id, run, seq, points, name = "測試") => ({ key: `anon:${id}`, name, job: "knight", run, seq, points });
 const ask = (id, run, seq, points, name = "測試") => ({ kind: "anon", id, name, job: "knight", run, seq, points });
 
-test("events open at 12:30 and 21:00 Taiwan time for an hour", () => {
+test("events open at 12:30 and 21:00 Taiwan time for half an hour", () => {
   assert.equal(worldBossWindow(NOON - 1).current, null);
   assert.equal(worldBossWindow(NOON - 1).next.startsAt, NOON);
-  assert.deepEqual(worldBossWindow(NOON + 59 * 6e4).current, { id: "202612111230", startsAt: NOON, endsAt: NOON + 36e5 });
-  assert.equal(worldBossWindow(NOON + 36e5).current, null);
-  assert.equal(worldBossWindow(NOON + 36e5).next.startsAt, NOON + 8.5 * 36e5);
+  assert.deepEqual(worldBossWindow(NOON + 29 * 6e4).current, { id: "202612111230", startsAt: NOON, endsAt: NOON + 18e5 });
+  assert.equal(worldBossWindow(NOON + 18e5).current, null);
+  assert.equal(worldBossWindow(NOON + 18e5).next.startsAt, NOON + 8.5 * 36e5);
   // After 21:00 the next one is tomorrow's 12:30.
   assert.equal(worldBossWindow(NOON + 10 * 36e5).next.startsAt, NOON + 24 * 36e5);
 });
@@ -35,10 +35,15 @@ test("phases, points and the next pool follow the design", () => {
   assert.deepEqual([1, .67, .66, .34, .33, 0].map(worldBossPhase), [1, 1, 2, 2, 3, 3]);
   assert.equal(worldBossPoints(500, 1000), 500);
   assert.equal(worldBossPoints(-5, 1000), 0);
-  assert.equal(nextWorldBossPool(100000, { result: "defeated", minutes: 20, share: 0 }), 125000);
-  assert.equal(nextWorldBossPool(100000, { result: "defeated", minutes: 45, share: 0 }), 100000);
-  assert.equal(nextWorldBossPool(100000, { result: "escaped", minutes: 60, share: .1 }), 90000);
-  assert.equal(nextWorldBossPool(100000, { result: "escaped", minutes: 60, share: .6 }), 80000);
+  // Half-hour events: beaten within 15 minutes grows the next pool.
+  assert.equal(nextWorldBossPool(100000, { result: "defeated", minutes: 10, share: 0 }), 125000);
+  assert.equal(nextWorldBossPool(100000, { result: "defeated", minutes: 20, share: 0 }), 100000);
+  assert.equal(nextWorldBossPool(100000, { result: "escaped", minutes: 30, share: .1 }), 90000);
+  assert.equal(nextWorldBossPool(100000, { result: "escaped", minutes: 30, share: .6 }), 80000);
+  // Nobody came: the pool stays. It never drops below the floor (50 times the old 1000).
+  assert.equal(nextWorldBossPool(100000, { result: "escaped", minutes: 30, share: 1, players: 0 }), 100000);
+  assert.equal(nextWorldBossPool(55000, { result: "escaped", minutes: 30, share: .9 }), WORLD_BOSS_MIN_POOL);
+  assert.equal(WORLD_BOSS_MIN_POOL, 1000 * WORLD_BOSS_POOL_SCALE);
   assert.equal(validWorldBossRequest({ kind: "anon", id: "short" }), null);
   assert.equal(validWorldBossRequest({ kind: "guest", id: PID }), null);
   assert.equal(validWorldBossRequest(ask(PID, "run-0001", 0, 5)), null);
@@ -109,25 +114,25 @@ test("emptying the pool defeats the queen for everyone and records the last hit"
   assert.equal(view.event.result, "defeated");
   assert.deepEqual(view.event.lastHit, { name: "最後", job: "knight" });
   assert.equal(boss.report(report(PID, "run-0001", 2, 10)).reason, "closed");
-  // Beaten within half an hour: the next queen is tougher.
-  assert.equal(boss.pool, 1300);
+  // Beaten quickly: the next queen is tougher, and never below the floor.
+  assert.equal(boss.pool, WORLD_BOSS_MIN_POOL);
   assert.ok(logs.some(line => line.includes("defeated")));
 });
 
 test("an event that runs out of time ends with the queen escaping, and the next one opens fresh", () => {
   let at = NOON + 6e4;
-  const boss = createWorldBoss({ now: () => at, firstPool: 10000 });
+  const boss = createWorldBoss({ now: () => at, firstPool: 100000 });
   boss.report(report(PID, "run-0001", 1, 500));
-  at = NOON + 36e5 + 1000;
+  at = NOON + 18e5 + 1000;
   const view = boss.view(KEY);
   assert.equal(view.active, false);
   assert.equal(view.event.result, "escaped");
   assert.deepEqual(view.me, { points: 500, pooled: 500, rank: 1 });
-  assert.equal(boss.pool, 8000);
+  assert.equal(boss.pool, 80000);
   at = NOON + 8.5 * 36e5 + 1000;
   const evening = boss.view(KEY);
   assert.equal(evening.active, true);
-  assert.equal(evening.event.max, 8000);
+  assert.equal(evening.event.max, 80000);
   assert.deepEqual(evening.me, { points: 0, pooled: 0, rank: null });
 });
 
@@ -154,7 +159,7 @@ test("the snapshot restores the event, pool, players and links after a restart",
     first.link("anon:someone-else-00000", "account:7");
     first.save();
     const saved = JSON.parse(readFileSync(file, "utf8"));
-    assert.equal(saved.v, 2);
+    assert.equal(saved.v, 3);
     assert.equal(saved.event.left, 49600);
     at += 5000;
     const second = createWorldBoss({ now: () => at, firstPool: 50000, file });
@@ -164,6 +169,20 @@ test("the snapshot restores the event, pool, players and links after a restart",
     assert.equal(second.report(report(PID, "run-0001", 1, 400)).accepted, 0);
     second.report({ ...report("someone-else-00000", "run-0002", 1, 50) });
     assert.equal(second.view("account:7").me.points, 50);
+  } finally { rmSync(folder, { recursive: true, force: true }); }
+});
+
+test("a pool saved on the old scale is multiplied once when the service loads it", () => {
+  const folder = mkdtempSync(join(tmpdir(), "world-boss-scale-")), file = join(folder, "state.json");
+  try {
+    writeFileSync(file, JSON.stringify({ v: 2, pool: 1250, aliases: [], event: null }));
+    const at = NOON + 6e4, first = createWorldBoss({ now: () => at, file });
+    assert.equal(first.pool, 1250 * WORLD_BOSS_POOL_SCALE);
+    assert.equal(first.view().event.max, 62500);
+    first.save();
+    assert.equal(JSON.parse(readFileSync(file, "utf8")).v, 3);
+    // Loaded again: no second multiplication.
+    assert.equal(createWorldBoss({ now: () => at, file }).view().event.max, 62500);
   } finally { rmSync(folder, { recursive: true, force: true }); }
 });
 
@@ -421,14 +440,14 @@ test("a party may hunt the world boss: its trip is always world: 1 at the standa
   assert.equal(validatePartyTrip({ stage: "labyrinth", diff: { count: 1, damage: 1, hp: 1, speed: 1, events: 1, world: 1 } }).diff.world, undefined);
 });
 
-test("the service announces the coming event ten minutes ahead, its opening, and the feed entries the south gate shows", () => {
-  let at = NOON - 15 * 6e4;
+test("the service announces the coming event fifteen minutes ahead, its opening, and the feed entries the south gate shows", () => {
+  let at = NOON - 20 * 6e4;
   const boss = createWorldBoss({ now: () => at, firstPool: 3000 });
   const heard = [];
   const stop = boss.subscribe((type, data) => heard.push(type === "feed" ? data.type : type));
   boss.tick();
   assert.deepEqual(heard, []);
-  at = NOON - 10 * 6e4; boss.tick(); boss.tick();
+  at = NOON - 15 * 6e4; boss.tick(); boss.tick();
   assert.deepEqual(heard, ["soon"]);
   at = NOON + 1000; boss.tick();
   assert.deepEqual(heard, ["soon", "open"]);
@@ -439,6 +458,20 @@ test("the service announces the coming event ten minutes ahead, its opening, and
   stop();
   boss.tick(NOON + 2 * 36e5);
   assert.equal(heard.length, 6);
+});
+
+test("back-to-back events announce the next one only once the current one is over", () => {
+  let at = NOON + 16 * 6e4;
+  const boss = createWorldBoss({ times: "always", minutes: 30, now: () => at, firstPool: 3000 });
+  const heard = [];
+  boss.subscribe((type, data) => heard.push(type === "feed" ? data.type : type));
+  boss.tick();
+  // Still being fought 14 minutes before the next one: no "soon" yet.
+  assert.deepEqual(heard, ["open"]);
+  for (let i = 0; i < 12 && !boss.view().event.result; i++)
+    boss.report({ key: `anon:player-${String(i).padStart(14, "0")}`, name: `P${i}`, job: "knight", run: `run-b2b-${i}`, seq: 1, points: 1000 });
+  at += 6e4; boss.tick();
+  assert.equal(heard.at(-1), "soon");
 });
 
 test("the battle service streams the world boss state and its notices to the south gate", async () => {
@@ -485,9 +518,12 @@ test("the south gate ticker and chat lines read the stream", async () => {
   const open = { now: at, active: true, next: NOON + 36e5, event: { id: "e", endsAt: NOON + 36e5, max: 1000, left: 650, result: null } };
   assert.equal(worldBossTickerText(open, at, zh), "世界王蟻后出現中！ 65% · 42:00 · 到特殊副本參加");
   assert.match(worldBossTickerText({ ...open, active: false, event: { ...open.event, result: "defeated", left: 0, endedAt: at, lastHit: { name: "甲" } } }, at + 6e4, zh), /全服已擊敗蟻后！ 最後一擊: 甲/);
-  // Ten minutes after it ended, and outside the last ten minutes before the next one, it is quiet.
-  assert.equal(worldBossTickerText({ ...open, active: false, event: { ...open.event, result: "escaped", endedAt: at } }, at + 11 * 6e4, zh), null);
-  assert.equal(worldBossTickerText({ now: at, active: false, next: at + 11 * 6e4, event: null }, at, zh), null);
+  // Fifteen minutes after it ended, and outside the last fifteen minutes before the next one, it is quiet.
+  assert.equal(worldBossTickerText({ ...open, active: false, event: { ...open.event, result: "escaped", endedAt: at } }, at + 16 * 6e4, zh), null);
+  assert.equal(worldBossTickerText({ now: at, active: false, next: at + 16 * 6e4, event: null }, at, zh), null);
+  // Both at once: how it ended, then the coming one.
+  assert.match(worldBossTickerText({ now: at, active: false, next: at + 20 * 6e4, event: { ...open.event, result: "defeated", left: 0, endedAt: at, lastHit: { name: "甲" } } }, at + 6 * 6e4, zh),
+    /^全服已擊敗蟻后！ 最後一擊: 甲 · 世界王蟻后將於 .+ 出現 · 剩 14:00$/);
   assert.match(worldBossTickerText({ now: at, active: false, next: at + 9 * 6e4, event: null }, at, zh), /^世界王蟻后將於 .+ 出現 · 剩 9:00$/);
   assert.match(worldBossNoticeText({ type: "soon", startsAt: NOON }, zh), /^世界王蟻后將於 .+ 出現，到特殊副本參加討伐！$/);
   assert.equal(worldBossNoticeText({ type: "open" }, zh), "世界王蟻后出現了！到特殊副本參加討伐！");

@@ -62,6 +62,57 @@
   margin: 0;
 }
 
+/* Keep the merchant beside Play, even with the south gate shortcut. */
+@media (min-width: 721px) {
+  .select-window .btn-row:has(#btn-vendor:not(.hidden)) .ro-btn {
+    margin-inline: 2px;
+    padding-inline: 10px;
+  }
+}
+
+body:has(#shop:not(.hidden)) .sp-top {
+  display: none;
+}
+
+.item-pages:not([hidden]) {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 8px;
+}
+
+.item-pages .inv-chip {
+  min-width: 36px;
+  min-height: 32px;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.item-pages select {
+  min-width: 76px;
+  min-height: 32px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--ro-blue-3);
+  background: #fff;
+  border: 1px solid var(--ro-line);
+  border-radius: 8px;
+  text-align: center;
+}
+
+/* Keep the quality colors without a composited glow layer per item. */
+:is(#shop-items, #cp-inventory) .item-cell:is(.q3, .q4, .q5)::before {
+  animation: none;
+  will-change: auto;
+  content: none;
+}
+
+#shop-items .shop-cell.picked::before {
+  content: "✓";
+  opacity: 1;
+}
+
 #cp-inv-head .inv-chip,
 #cp-inv-detail [data-equip-slot] {
   min-height: 24px;

@@ -34,7 +34,9 @@ export const WORLD_BOSS_FEED_SHOWN = 12;
 // The south gate subscribes to announcements from the battle service: the coming
 // event this many minutes ahead, its start, and these feed entries (not every join
 // or burrow). The single-player fountain plaza does not subscribe.
-export const WORLD_BOSS_NOTICE_MINUTES = 10;
+export const WORLD_BOSS_NOTICE_MINUTES = 15;
+// After an event ends the south gate shows how it ended for this long.
+export const WORLD_BOSS_RESULT_MINUTES = 15;
 export const WORLD_BOSS_NOTICES = Object.freeze(["phase", "low", "defeated", "escaped"]);
 // The stream's state is sent at most this often, and only when it changed.
 export const WORLD_BOSS_STREAM_SECS = 5;
@@ -46,9 +48,14 @@ export const WORLD_BOSS_MAX_BURROWS = 3;
 // Phases of the shared pool, the same thresholds as the practice queen's HP.
 export const WORLD_BOSS_PHASES = Object.freeze({ eggs: .66, enraged: .33 });
 export const WORLD_BOSS_FIRST_POOL = 100000;
+// The pool never drops below this. Raised 50 times (from 1000) after a pool at the
+// old floor lasted about 30 s against twenty players; a saved pool from before is
+// multiplied by WORLD_BOSS_POOL_SCALE once when the service loads it.
+export const WORLD_BOSS_MIN_POOL = 50000;
+export const WORLD_BOSS_POOL_SCALE = 50;
 // Taiwan time; the service may be configured with other times.
 export const WORLD_BOSS_DEFAULT_TIMES = Object.freeze(["12:30", "21:00"]);
-export const WORLD_BOSS_DEFAULT_MINUTES = 60;
+export const WORLD_BOSS_DEFAULT_MINUTES = 30;
 
 const ID = /^[A-Za-z0-9_-]{16,64}$/, RUN = /^[A-Za-z0-9_-]{8,40}$/;
 
@@ -92,11 +99,13 @@ export function validWorldBossRequest(value) {
 
 // The next event's pool follows how the last one went: a quick kill makes the
 // queen tougher, a miss makes her weaker (at most 20% at a time).
-export function nextWorldBossPool(pool, { result, minutes, share }, length = WORLD_BOSS_DEFAULT_MINUTES) {
+// players: how many took part; an event nobody joined leaves the pool as it was,
+// so quiet hours do not wear it down to the floor.
+export function nextWorldBossPool(pool, { result, minutes, share, players = 1 }, length = WORLD_BOSS_DEFAULT_MINUTES) {
   let next = pool;
   if (result === "defeated" && minutes <= length / 2) next = pool * 1.25;
-  else if (result === "escaped") next = pool * Math.max(.8, 1 - share);
-  return Math.max(1000, Math.round(next / 100) * 100);
+  else if (result === "escaped" && players > 0) next = pool * Math.max(.8, 1 - share);
+  return Math.max(WORLD_BOSS_MIN_POOL, Math.round(next / 100) * 100);
 }
 
 // Event windows: times are "HH:MM" in the given UTC offset (minutes), each

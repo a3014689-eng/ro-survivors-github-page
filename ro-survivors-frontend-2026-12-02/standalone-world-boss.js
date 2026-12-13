@@ -1,7 +1,7 @@
 // World boss client: the player's id, status requests, and a run that batches
 // hunt points to the battle service while the player fights their own Maya.
 // The service is the party battle service (standalone-party-config.json).
-import { WORLD_BOSS_REPORT_SECS, WORLD_BOSS_MAX_BURROWS, WORLD_BOSS_NOTICE_MINUTES, worldBossShare, worldBossPhase } from "./standalone-world-boss-protocol.js";
+import { WORLD_BOSS_REPORT_SECS, WORLD_BOSS_MAX_BURROWS, WORLD_BOSS_NOTICE_MINUTES, WORLD_BOSS_RESULT_MINUTES, worldBossShare, worldBossPhase } from "./standalone-world-boss-protocol.js";
 
 const PLAYER_KEY = "ro-survivors.world-boss.v1";
 
@@ -294,19 +294,23 @@ export function worldBossNoticeText(notice, text) {
 
 // The ticker line for a state at server time `at`, or null when there is nothing
 // to say: the coming event in its last WORLD_BOSS_NOTICE_MINUTES, the open event,
-// and for ten minutes after, how it ended.
+// and for WORLD_BOSS_RESULT_MINUTES after, how it ended (followed by the coming
+// event when both apply).
 export function worldBossTickerText(state, at, text) {
   const event = state?.event;
   if (state?.active && event && !event.result)
     return `${text("¡Maya mundial!", "World Maya is here!", "世界王蟻后出現中！", "Maya mundial!", "ワールドマヤー出現中！")} ${Math.ceil(worldBossShare(event.left, event.max) * 100)}% · ${clock(event.endsAt - at)} · ${text("Calabozo especial", "Special Dungeon", "到特殊副本參加", "Calabouço especial", "特殊ダンジョンへ")}`;
-  if (event?.result && at - (event.endedAt ?? 0) < 10 * 6e4)
-    return event.result === "defeated"
+  const coming = state?.next && state.next > at && state.next - at <= WORLD_BOSS_NOTICE_MINUTES * 6e4
+    ? text("Maya aparece a las {t} · {left}", "Maya appears at {t} · {left}", "世界王蟻后將於 {t} 出現 · 剩 {left}", "Maya aparece às {t} · {left}", "マヤーは {t} に出現 · 残り {left}")
+      .replace("{t}", hhmm(state.next)).replace("{left}", clock(state.next - at))
+    : null;
+  if (event?.result && at - (event.endedAt ?? 0) < WORLD_BOSS_RESULT_MINUTES * 6e4) {
+    const ended = event.result === "defeated"
       ? text("¡Maya derrotada por todos!", "Maya defeated by everyone!", "全服已擊敗蟻后！", "Maya derrotada por todos!", "全員でマヤーを撃破！") + (event.lastHit?.name ? ` ${text("Último golpe", "Last hit", "最後一擊", "Último golpe", "とどめ")}: ${event.lastHit.name}` : "")
       : text("Maya volvió al fondo del nido", "Maya retreated into the nest", "蟻后退回巢穴深處", "Maya voltou ao fundo do ninho", "マヤーは巣の奥へ退いた");
-  if (state?.next && state.next > at && state.next - at <= WORLD_BOSS_NOTICE_MINUTES * 6e4)
-    return text("Maya aparece a las {t} · {left}", "Maya appears at {t} · {left}", "世界王蟻后將於 {t} 出現 · 剩 {left}", "Maya aparece às {t} · {left}", "マヤーは {t} に出現 · 残り {left}")
-      .replace("{t}", hhmm(state.next)).replace("{left}", clock(state.next - at));
-  return null;
+    return coming ? `${ended} · ${coming}` : ended;
+  }
+  return coming;
 }
 
 // The south gate ticker under the quick party button, plus a chat line for each

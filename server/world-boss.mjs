@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync, renameSync } from "node:fs";
 import {
-  WORLD_BOSS_FIRST_POOL, WORLD_BOSS_MAX_POINTS_PER_SEC, WORLD_BOSS_RESERVE, WORLD_BOSS_DEFAULT_TIMES,
+  WORLD_BOSS_FIRST_POOL, WORLD_BOSS_POOL_SCALE, WORLD_BOSS_MAX_POINTS_PER_SEC, WORLD_BOSS_RESERVE, WORLD_BOSS_DEFAULT_TIMES,
   WORLD_BOSS_DEFAULT_MINUTES, WORLD_BOSS_NOTICE_MINUTES, WORLD_BOSS_NOTICES, WORLD_BOSS_FEED_KEEP, WORLD_BOSS_FEED_SHOWN, WORLD_BOSS_LOW_SHARE, WORLD_BOSS_BURROW_BONUS,
   worldBossShare, worldBossPhase, worldBossWindow, nextWorldBossPool, worldBossPoolTake,
 } from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-protocol.js";
@@ -41,12 +41,15 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
   const aliases = new Map();
   const resolve = key => aliases.get(key) ?? key;
 
-  // Snapshot v2: { pool, aliases, event } with players as arrays. v1 (keyed by
-  // pid) is read as anonymous keys. A broken file starts fresh.
+  // Snapshot v3: { pool, aliases, event } with players as arrays. v1 (keyed by
+  // pid) is read as anonymous keys. Before v3 the pool was on the old scale: the
+  // next pool is multiplied by WORLD_BOSS_POOL_SCALE once (the open event keeps
+  // its own). A broken file starts fresh.
   if (file) {
     try {
       const saved = JSON.parse(readFileSync(file, "utf8"));
-      if (Number.isFinite(saved.pool) && saved.pool > 0) pool = saved.pool;
+      if (Number.isFinite(saved.pool) && saved.pool > 0) pool = (saved.v ?? 1) < 3 ? saved.pool * WORLD_BOSS_POOL_SCALE : saved.pool;
+      if ((saved.v ?? 1) < 3) dirty = true;
       for (const [from, to] of saved.aliases ?? []) aliases.set(from, to);
       if (saved.event?.id) event = { ...saved.event, players: new Map(saved.event.players.map(player => {
         const key = player.key ?? `anon:${player.pid}`;
@@ -59,7 +62,7 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
   }
   function save() {
     if (!file || !dirty) return;
-    const snapshot = { v: 2, pool, aliases: [...aliases],
+    const snapshot = { v: 3, pool, aliases: [...aliases],
       event: event && { ...event, players: [...event.players.values()].map(player => ({ ...player, runs: [...player.runs] })) } };
     writeFileSync(`${file}.tmp`, JSON.stringify(snapshot));
     renameSync(`${file}.tmp`, file);
@@ -81,7 +84,8 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
     event.result = result;
     event.endedAt = at;
     say(result, at, player);
-    pool = nextWorldBossPool(event.max, { result, minutes: (at - event.startsAt) / 6e4, share: worldBossShare(event.left, event.max) }, minutes);
+    const players = [...event.players.values()].filter(player => player.points > 0).length;
+    pool = nextWorldBossPool(event.max, { result, minutes: (at - event.startsAt) / 6e4, share: worldBossShare(event.left, event.max), players }, minutes);
     dirty = true;
     log(`world boss ${event.id} ${result} left=${Math.round(event.left)}/${event.max} players=${event.players.size} next=${pool}`);
   }
@@ -97,9 +101,11 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
       log(`world boss ${event.id} opened pool=${pool}`);
       notify("open", { event: event.id, startsAt: event.startsAt, endsAt: event.endsAt, max: event.max });
     }
-    // The coming event is announced once, WORLD_BOSS_NOTICE_MINUTES before it.
+    // The coming event is announced once, WORLD_BOSS_NOTICE_MINUTES before it, but
+    // not while the current one is still being fought (back-to-back events).
     const { next } = windowAt(at);
-    if (next && next.startsAt - at <= WORLD_BOSS_NOTICE_MINUTES * 6e4 && noticed !== next.id && next.id !== event?.id) {
+    const fighting = event && !event.result && at >= event.startsAt && at < event.endsAt;
+    if (next && !fighting && next.startsAt - at <= WORLD_BOSS_NOTICE_MINUTES * 6e4 && noticed !== next.id && next.id !== event?.id) {
       noticed = next.id;
       notify("soon", { event: next.id, startsAt: next.startsAt });
     }

@@ -11,6 +11,7 @@
     "test:browser": "node tests/standalone-browser.mjs",
     "test:presets": "node tests/standalone-presets-browser.mjs",
     "test:saves": "node --test tests/save-transfer.test.mjs && node tests/save-transfer-browser.mjs",
+    "test:inventory": "node tests/inventory-browser.mjs",
     "test:gameover-loot": "node tests/gameover-loot-browser.mjs",
     "test:battle-controls": "node --test tests/battle-controls.test.mjs && node tests/battle-controls-browser.mjs",
     "test:revive": "node --test tests/standalone-revive-perk.test.mjs && node tests/revive-perk-browser.mjs",

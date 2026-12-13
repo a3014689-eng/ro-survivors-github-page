@@ -261,8 +261,9 @@ try {
     return document.querySelector("#wb-hud .wb-feed")?.textContent ?? "";
   });
   if (!feedLine.includes("其他玩家 讓蟻后鑽回地底")) throw Error("Others' burrows did not show in battle: " + feedLine);
-  for (let i = 0; !boss.view().event.result && i < 10; i++)
-    boss.report({ key: `anon:someone-else-00000${i}`, name: "其他玩家", job: "wizard", run: `run-other-0${i}`, seq: 1, points: 1000 });
+  // Later events open at least at the floor (50,000): enough other players to empty it.
+  for (let i = 0; !boss.view().event.result && i < 200; i++)
+    boss.report({ key: `anon:someone-else-${String(i).padStart(5, "0")}`, name: "其他玩家", job: "wizard", run: `run-other-0${i}`, seq: 1, points: 1000 });
   const end = await page.evaluate(async () => {
     const t = window.__wbTest, { w, maya } = window.__wbDefeat;
     for (let i = 0; i < 100 && maya.hpFloor; i++) { await new Promise(r => setTimeout(r, 50)); t.run(w, 41); }
