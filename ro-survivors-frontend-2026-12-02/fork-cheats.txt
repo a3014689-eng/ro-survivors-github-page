@@ -1,0 +1,3 @@
+This fork patches the game at deploy time (scripts/fork-cheats.mjs):
+stat points 99999, talent points 500.
+Editing this file triggers a redeploy.
