@@ -16,6 +16,8 @@ export const FORK_CHEATS={
   autoPicks:true,
   // 2nd jobs may put points in all three specialization branches instead of only the chosen one.
   allSpecializations:true,
+  // Both upgrade paths of a skill can be learned (normally picking one locks the other).
+  allSkillPaths:true,
 };
 
 const TWEAKS=[
@@ -58,6 +60,12 @@ const TWEAKS=[
     // Mv: return chosen.length === 2 ? chosen : chosen[0] ...  -> keep the whole list when 2 or more branches are chosen.
     pattern:/return chosen\.length === 2 \? chosen :/g,
     replace:match=>FORK_CHEATS.allSpecializations?"return chosen.length >= 2 ? chosen :":match,
+  },
+  {
+    name:"all skill paths",
+    // function canTakePath(talent,talents){return closedPath(talent,talents)===null}
+    pattern:/function ([\w$]+)\(([\w$]),([\w$])\)\{return ([\w$]+)\(\2,\3\)===null\}/g,
+    replace:(match,name,a,b)=>FORK_CHEATS.allSkillPaths?`function ${name}(${a},${b}){return!0}`:match,
   },
 ];
 
