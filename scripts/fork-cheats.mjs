@@ -32,6 +32,12 @@ const TWEAKS=[
     replace:(_,name,job,level,branch)=>`function ${name}(${job},${level},${branch}=${job}){return ${branch}===${job}?${FORK_CHEATS.talentPoints}:`,
   },
   {
+    name:"inherited talent points",
+    // ...?TALENT_POINTS:lineage(job).includes(branch)?TABLE[jobInfo(branch).rank??1]:0  (1st-job points after promotion)
+    pattern:/(\?\d+:([\w$]+)\(([\w$])\)\.includes\(([\w$])\)\?)[\w$]+\[[\w$]+\(\4\)\.rank\?\?1\]/g,
+    replace:(_,head)=>`${head}${FORK_CHEATS.talentPoints}`,
+  },
+  {
     name:"run speeds",
     pattern:/const ([\w$]+)=\[1,2,3\];(\s*const stageEnemyDefinitions)/g,
     replace:(_,name,rest)=>`const ${name}=${JSON.stringify(FORK_CHEATS.runSpeeds)};${rest}`,
