@@ -78,6 +78,7 @@ export async function verifyCardScores(page) {
     assert.ok(row.score > 0);
     assert.equal(row.total - row.base, row.score);
   }
+  assert.equal(result.geffen[4].score, 11, "Mini Demon applies to every race");
   assert.equal(result.split, 14);
   assert.equal(result.meteor.score, 35);
   assert.equal(result.meteor.total - result.meteor.base, result.meteor.score);
@@ -174,7 +175,21 @@ export async function verifyMonsterCards(page, stage) {
         if (swings.length !== 3) throw Error("Failed to land three basic attacks: " + swings);
         return [basic.cdTotal, swings[2] - swings[1], skill.finalCooldown(game), skill.finalCastTime(game)];
       };
+      // Compare the same kills before and after socketing. Keep the EXP inputs
+      // small so no level change can affect a subsequent sample.
+      function killExp() {
+        return ["deviruchi", "lunatic", "nightmare_lord", "doppelganger"].flatMap(id =>
+          [false, true].map(shared => {
+            const enemy = spawn(id === "lunatic" ? "deviruchi" : id), xp = game.charExp;
+            enemy.def = { ...enemy.def, id, level: 60, exp: 10 };
+            const base = xp.base, job = xp.job;
+            if (shared) game.payKill(enemy);
+            else game.forceKill(enemy);
+            return [xp.base - base, xp.job - job];
+          }));
+      }
       const originalTiming = geffen && timing();
+      const baselineExp = geffen && killExp();
       const wrongCard = geffen ? 4127 : slots.acc1[0];
       if (!t.socketCard(c, c.equipped.weapon, 0, wrongCard)) throw Error("Weapon accepted incompatible card");
       for (const [slot, ids] of Object.entries(slots)) {
@@ -209,19 +224,17 @@ export async function verifyMonsterCards(page, stage) {
         result.incoming = [receive(ghost, 1), receive(ghost, 0, true), receive(brute, 1), receive(demon, 1)];
         result.trueDamageCurse = [ghost.markSum(game.time), ghost.slowUntil - game.time];
         receive(undefined, 0, true); // Environmental damage has no attacker to curse.
-        // Compare identical EXP inputs for both local and shared kill rewards.
-        function exp(id, shared) {
-          const enemy = spawn("deviruchi"), xp = game.charExp;
-          enemy.def = { ...enemy.def, id, level: 60, exp: 10 };
-          const base = xp.base, job = xp.job;
-          if (shared) game.payKill(enemy);
-          else game.forceKill(enemy);
-          return [xp.base - base, xp.job - job];
-        }
-        result.exp = [false, true].map(shared => {
-          const normal = exp("poring", shared);
-          return exp("lunatic", shared).map((n, i) => n / normal[i]);
-        });
+        result.exp = killExp().map((pair, i) => pair.map((amount, j) => amount / baselineExp[i][j]));
+        const runExp = game.exp;
+        game.collect({ kind: "gem_blue", value: 1 }, undefined, true);
+        result.gemGain = game.exp - runExp;
+        result.normalGemGain = before.expMult;
+        // 100 minus 20 armor, then 25% reduction = 60. Apply the drawback once.
+        window.__roCurseRoll = 1;
+        Object.assign(game.stats, { armor: 20, damageReduction: .25 });
+        game.hp = game.stats.maxHp;
+        game.hurtPlayer(100, demon);
+        result.afterDefense = game.stats.maxHp - game.hp;
         function curse(roll) {
           const enemy = spawn("deviruchi");
           receive(enemy, roll);
@@ -444,7 +457,9 @@ export async function verifyMonsterCards(page, stage) {
     assert.equal(result.str, 1);
     assert.equal(result.agi, 1);
     assert.ok(Math.abs(result.flee - .03) < .00001);
-    assert.deepEqual(result.incoming, [100, 100, 120, 100]);
+    assert.deepEqual(result.incoming, [110, 110, 110, 110]);
+    assert.equal(result.afterDefense, 66);
+    assert.ok(Math.abs(result.gemGain - result.normalGemGain) < .00001);
     assert.deepEqual([result.silence, result.noSilenceResist, result.slow, result.selfSlow], [1.5, 3, 1, 2]);
     assert.deepEqual(result.trueDamageCurse, [.25, 4]);
     assert.deepEqual(result.withoutNightmare, [.25, 0]);
@@ -454,7 +469,7 @@ export async function verifyMonsterCards(page, stage) {
     const normal = [[.5, .25], [.5, .25], [1, 0]];
     const boss = [[.5, .25], [1, .25], [1, 0]];
     assert.deepEqual(result.curseMovement, [normal, boss, boss]);
-    for (const rate of result.exp.flat()) assert.ok(Math.abs(rate - 1.1) < .00001);
+    for (const rate of result.exp.flat()) assert.ok(Math.abs(rate - 1.2) < .00001);
     assert.ok(result.originalTiming[0] > 0);
     assert.ok(Math.abs(result.originalTiming[0] / result.timing[0] - 1.15) < .00001);
     assert.ok(result.timing[1] < result.originalTiming[1]);

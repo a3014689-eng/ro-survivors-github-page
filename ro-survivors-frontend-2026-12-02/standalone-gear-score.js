@@ -39,12 +39,12 @@ function extendedScore(ext, weights, skills) {
     orcArcherChance = 0, orcDamage = 0, neutralResist = 0, demonResist = 0,
     physicalBossDamage = 0, meleeReflect = 0, hunterFlyChance = 0,
     killerMantisChance = 0, darkLordMeteorChance = 0,
-    basicAttackSpeed = 0, bruteExp = 0, bruteDamageTaken = 0, nightmareCurseChance = 0,
+    basicAttackSpeed = 0, killExpBonus = 0, extraDamageTaken = 0, nightmareCurseChance = 0,
     silenceResist = 0, nightmareSlowResist = 0,
   } = ext;
-  // Only one attack type or one debuff is affected. For Brutes, value the
-  // extra EXP per unit of incoming damage, accounting for the card's drawback.
-  const limited = (orcArcherChance + bruteExp / (1 + bruteDamageTaken)) * weights.expMult
+  // All monsters grant this bonus. Keep its damage cost outside the limited-target discount.
+  const killExpScore = killExpBonus * weights.expMult / (1 + extraDamageTaken);
+  const limited = orcArcherChance * weights.expMult
     + basicAttackSpeed * (weights.haste ?? 0)
     + (silenceResist + nightmareSlowResist) * weights.stunChance * CONTROL_SHARE
     + orcDamage * weights.damageMult
@@ -60,7 +60,7 @@ function extendedScore(ext, weights, skills) {
     NIGHTMARE_CURSE.mark * NIGHTMARE_CURSE.markTime * weights.damageMult
     + .5 * NIGHTMARE_CURSE.slow * weights.stunChance * CONTROL_SHARE
   );
-  return limited * LIMITED_TARGET_SHARE + curse
+  return limited * LIMITED_TARGET_SHARE + killExpScore + curse
     + physicalBossDamage * weights.bossEliteMult
     + meleeReflect * weights.endureReflect
     + hunterFlyChance * HIT_DRAIN_FRACTION * weights.lifesteal

@@ -5112,18 +5112,18 @@ de(4166, "nightmare_lord", "armor", 4, [
   ))(.06),
 ]);
 de(4204, "mighty_deviruchi", "shoes", 4, [
-  lm("bruteExp", amount => eX(
-    `+${uo(amount)} de EXP base y de clase al derrotar animales`,
-    `+${uo(amount)} Base and Job EXP from Brutes`,
-    `擊殺動物型魔物時，角色與職業經驗 +${uo(amount)}`,
-    `+${uo(amount)} de EXP de Base e Classe ao derrotar Brutos`,
-    `動物形モンスターからのBase・Job経験値 +${uo(amount)}`
-  ))(.10),
-  lm("bruteDamageTaken", amount => eX(
-    `+${uo(amount)} de daño recibido de animales`, `+${uo(amount)} damage from Brutes`,
-    `受到動物型魔物的傷害 +${uo(amount)}`, `+${uo(amount)} de dano recebido de Brutos`,
-    `動物形モンスターから受けるダメージ +${uo(amount)}`
+  lm("killExpBonus", amount => eX(
+    `+${uo(amount)} de EXP base y de clase al derrotar a cualquier monstruo`,
+    `+${uo(amount)} Base and Job EXP from all monster kills`,
+    `擊殺任意魔物時，角色與職業經驗 +${uo(amount)}`,
+    `+${uo(amount)} de EXP de Base e Classe ao derrotar qualquer monstro`,
+    `すべてのモンスターから獲得するBase・Job経験値 +${uo(amount)}`
   ))(.20),
+  lm("extraDamageTaken", amount => eX(
+    `+${uo(amount)} de daño recibido`, `+${uo(amount)} damage taken`,
+    `受到的傷害 +${uo(amount)}`, `+${uo(amount)} de dano recebido`,
+    `受けるダメージ +${uo(amount)}`
+  ))(.10),
 ]);
 de(4142, "doppelganger", "weapon", 4, [
   lm("basicAttackSpeed", amount => eX(

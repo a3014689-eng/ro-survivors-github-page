@@ -14342,8 +14342,9 @@
       "name": "Mini Demon Card",
       "image": "cards/4204.png",
       "description": [
-        "Base and Job EXP from Brutes +10%.",
-        "Damage taken from Brutes +20%.",
+        "Base and Job EXP from all monster kills +20%.",
+        "Damage taken +10%.",
+        "Does not affect in-run EXP gems.",
         "_______________________",
         "Type: Card",
         "Compound on: Shoes",
