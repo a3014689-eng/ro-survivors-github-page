@@ -577,16 +577,20 @@ try{
   await a.page.waitForFunction(()=>!document.querySelector('[data-party-action="start"]')?.disabled);
   await a.page.locator('[data-party-action="start"]').click();
   for(const person of people)await person.page.waitForFunction(()=>{const w=window.__partyTest.world();return w?.coop?.started&&w.coop.mates.size===2&&w.state!=="over";},null,{timeout:60000});
+  // Combat and damage were verified above. Keep this second run alive while
+  // slow asset reloads exercise party recovery and plaza navigation.
+  for(const person of people)await person.page.evaluate(()=>{window.__partyTest.world().god=true;});
   report.teamKeptAfterBattle=true;
   // A member who drops and reloads mid-battle goes straight back into the
   // running battle from the south gate, instead of waiting there for a start.
+  // Choosing level-up cards still counts as an active cooperative battle.
   const dropped=people.find(person=>person!==a);
   await dropped.page.reload({waitUntil:"domcontentloaded"});
   for(const person of people.filter(person=>person!==dropped))await person.page.waitForFunction(()=>window.__partyTest.world().coop.mates.size===1,null,{timeout:20000});
   await dropped.page.waitForFunction(()=>window.__partyTest&&!document.querySelector("#sp-play").disabled,null,{timeout:120000});
   await dropped.page.locator("#sp-play").click();await dropped.page.locator("#charselect:not(.hidden)").waitFor();
   await dropped.page.evaluate(({name,job})=>window.__partyTest.make(name,job),{name:dropped.name,job:dropped.job});await dropped.page.locator("#btn-town").click();
-  await dropped.page.waitForFunction(()=>{const w=window.__partyTest.world();return w?.standaloneParty&&w.coop?.started&&w.coop.mates.size===2&&w.state==="playing";},null,{timeout:60000});
+  await dropped.page.waitForFunction(()=>{const w=window.__partyTest.world();return w?.standaloneParty&&w.coop?.started&&w.coop.mates.size===2&&["playing","levelup"].includes(w.state);},null,{timeout:60000});
   for(const person of people)await person.page.waitForFunction(()=>{const w=window.__partyTest.world();return w.coop.mates.size===2&&w.state!=="over";},null,{timeout:20000});
   assert.equal(await dropped.page.locator("#south-gate-town").isVisible().catch(()=>false),false,"the battle replaces the south gate");
   report.reloadRejoinsRunningBattle=true;console.log("Reload rejoins the running battle passed");
@@ -599,7 +603,7 @@ try{
   await dropped.page.evaluate(({name,job})=>window.__partyTest.make(name,job),{name:dropped.name,job:dropped.job});await dropped.page.locator("#btn-play").click();
   await dropped.page.locator("#npc-dialog:not(.hidden) #npc-name",{hasText:"組隊戰鬥"}).waitFor({timeout:120000});
   await dropped.page.locator("#npc-options button",{hasText:"回到戰鬥"}).click();
-  await dropped.page.waitForFunction(()=>{const w=window.__partyTest.world();return w?.standaloneParty&&w.coop?.started&&w.coop.mates.size===2&&w.state==="playing";},null,{timeout:60000});
+  await dropped.page.waitForFunction(()=>{const w=window.__partyTest.world();return w?.standaloneParty&&w.coop?.started&&w.coop.mates.size===2&&["playing","levelup"].includes(w.state);},null,{timeout:60000});
   for(const person of people)await person.page.waitForFunction(()=>{const w=window.__partyTest.world();return w.coop.mates.size===2&&w.state!=="over";},null,{timeout:20000});
   report.plazaOffersRunningBattle=true;console.log("Central plaza offers the running battle passed");
   assert.deepEqual(report.battleDestinations,[battleURL.replace(/^http/,"ws")+"/socket"]);

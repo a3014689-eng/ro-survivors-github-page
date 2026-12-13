@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {validatePartyProfile,validatePartyTrip,validateBattleData,PARTY_DEFAULT_TRIP,PARTY_STAGES,PARTY_PACES} from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
 
 test("prototype accepts archived jobs and normal Prontera while rejecting malformed profile primitives",()=>{
-  for(const job of ["swordsman","mage","acolyte","knight","soul_linker"])assert.ok(validatePartyProfile({name:"測試",look:{job,gender:"m",equip:{}}}));
+  for(const job of ["novice","swordsman","mage","acolyte","knight","soul_linker"])assert.ok(validatePartyProfile({name:"測試",look:{job,gender:"m",equip:{}}}));
   for(const job of ["unknown_job","../../evil",{},null,7])assert.equal(validatePartyProfile({name:"測試",look:{job,gender:"m"}}),null);
   assert.equal(validatePartyProfile({name:"測試",look:{job:"mage",gender:"m",promotion:{toString:null}}}),null);
   assert.equal(validatePartyProfile({name:"<img src=x>",look:{job:"mage",gender:"m"}}),null);
@@ -46,6 +46,8 @@ test("the party keeps the leader's battle speed on every stage, including tier 3
 test("battle envelopes reject nested malformed tuples and unsafe numeric values",()=>{
   const sample={k:"mobs",n:[],u:[],d:[],g:[],pn:[],pg:[],e:[1,0,5,0,0,0,0]};
   assert.equal(validateBattleData(sample),true);
+  assert.equal(validateBattleData({...sample,n:[[1,"wolf",0,100,0,0,100,3]],ps:[[1,77,80,0,0,0,0,0]]}),true);
+  for(const ps of [[[1,77,80,0,0,0,0]],[[1,77,80,0,0,2,0,0]],[[1,77,NaN,0,0,0,0,0]],[[1,77,80,0,0,1,-1,0]]])assert.equal(validateBattleData({...sample,ps}),false);
   for(const patch of [{n:[1]},{u:[null]},{d:[{}]},{pn:[{}]},{pg:[[]]},{e:[Infinity]}])assert.equal(validateBattleData({...sample,...patch}),false);
   assert.equal(validateBattleData({k:"me",x:Infinity,y:0,f:0,hp:1,mhp:1}),false);
   assert.equal(validateBattleData({k:"hits",h:[[1,NaN]]}),false);

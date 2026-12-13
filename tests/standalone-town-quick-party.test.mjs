@@ -188,6 +188,13 @@ test("a lone seeker holds no party until someone else looks for the same trip", 
   assert.deepEqual(room.members.map(member => member.name), ["甲","乙"]);
 });
 
+test("switching a matched party into PvP search stops expedition quick party without leaving the team", async () => {
+  const world=town(),a=world.add("a","甲"),b=world.add("b","乙");
+  a.quick.start(tripA);world.advance(5);b.quick.start(tripA);await world.settle();
+  const room=[...world.rooms.values()][0];room.quickQueue={id:"pvp-queue",teamSize:2};
+  await world.settle();assert.equal(a.quick.seeking,false);assert.equal(b.quick.seeking,false);assert.equal(room.members.length,2);assert.equal(world.rooms.size,1);assert.equal(a.quick.owns(room),false);
+});
+
 test("a leader left alone gives the party back and keeps searching", async () => {
   const world = town();
   const a = world.add("a","甲"), b = world.add("b","乙");

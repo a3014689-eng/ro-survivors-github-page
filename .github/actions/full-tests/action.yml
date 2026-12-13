@@ -48,6 +48,30 @@ runs:
     - name: Run world boss party browser tests
       shell: bash
       run: node tests/world-boss-party-browser.mjs
+    - name: Run four-player PvP and preparation browser tests
+      shell: bash
+      run: node tests/standalone-pvp-browser.mjs
+    - name: Run one-player-per-team PvP browser tests
+      shell: bash
+      run: node tests/standalone-pvp-browser.mjs --duel
+    - name: Run character equipment PvP browser tests
+      shell: bash
+      run: node tests/standalone-pvp-character-browser.mjs
+    - name: Run character equipment duel browser tests
+      shell: bash
+      run: node tests/standalone-pvp-character-browser.mjs --duel
+    - name: Run premade PvP quick matchmaking browser tests
+      shell: bash
+      run: node tests/standalone-pvp-character-browser.mjs --quick --premade
+    - name: Run named two-party PvP challenge and skill chest browser tests
+      shell: bash
+      run: node tests/standalone-pvp-challenge-browser.mjs
+    - name: Run named PvP duel and skill chest browser tests
+      shell: bash
+      run: node tests/standalone-pvp-challenge-browser.mjs --duel
+    - name: Run cross-scene PvP build configuration browser tests
+      shell: bash
+      run: node tests/standalone-pvp-browser.mjs --build-only
     - name: Run south-gate expedition captain browser tests
       shell: bash
       run: npm run test:captain
