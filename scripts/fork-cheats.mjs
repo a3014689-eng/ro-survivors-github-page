@@ -14,6 +14,8 @@ export const FORK_CHEATS={
   runSpeeds:[1,2,3,4,5],
   // Level-up cards, chests and Deity are picked automatically from the start of every run.
   autoPicks:true,
+  // 2nd jobs may put points in all three specialization branches instead of only the chosen one.
+  allSpecializations:true,
 };
 
 const TWEAKS=[
@@ -38,6 +40,18 @@ const TWEAKS=[
     name:"auto picks",
     pattern:/([\w$]+)\(this,"(autoPick|autoPicks|autoChest|autoDeity)",!1\)/g,
     replace:(match,fn,key)=>FORK_CHEATS.autoPicks?`${fn}(this,"${key}",!0)`:match,
+  },
+  {
+    name:"all specializations",
+    // function chosenSpecializations(character){ ... } -> every branch counts as chosen once the job can specialize.
+    pattern:/function chosenSpecializations\((\w+)\)\s*\{/g,
+    replace:(match,arg)=>FORK_CHEATS.allSpecializations?`${match}if(specializationLimit(${arg})>0)return[0,1,2];`:match,
+  },
+  {
+    name:"all specializations (talent selection)",
+    // Mv: return chosen.length === 2 ? chosen : chosen[0] ...  -> keep the whole list when 2 or more branches are chosen.
+    pattern:/return chosen\.length === 2 \? chosen :/g,
+    replace:match=>FORK_CHEATS.allSpecializations?"return chosen.length >= 2 ? chosen :":match,
   },
 ];
 
