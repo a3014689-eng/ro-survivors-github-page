@@ -18,6 +18,8 @@ export const FORK_CHEATS={
   allSpecializations:true,
   // Both upgrade paths of a skill can be learned (normally picking one locks the other).
   allSkillPaths:true,
+  // Every character can enter the Endless Tower, including jobs without a 2nd job (gunslinger, ninja).
+  towerForAll:true,
 };
 
 const TWEAKS=[
@@ -66,6 +68,12 @@ const TWEAKS=[
     // function canTakePath(talent,talents){return closedPath(talent,talents)===null}
     pattern:/function ([\w$]+)\(([\w$]),([\w$])\)\{return ([\w$]+)\(\2,\3\)===null\}/g,
     replace:(match,name,a,b)=>FORK_CHEATS.allSkillPaths?`function ${name}(${a},${b}){return!0}`:match,
+  },
+  {
+    name:"tower for all jobs",
+    // function canEnterTower(character){return!!character.promotion}  (placed right before the tower % formatter)
+    pattern:/function ([\w$]+)\(([\w$])\)\{return!!\2\.promotion\}(const [\w$]+=[\w$]+=>`\$\{Math\.round)/g,
+    replace:(match,name,a,rest)=>FORK_CHEATS.towerForAll?`function ${name}(${a}){return!0}${rest}`:match,
   },
 ];
 
