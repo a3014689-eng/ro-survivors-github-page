@@ -63,7 +63,7 @@
 }
 
 #cp-inv-head .inv-chip,
-#cp-inv-equip {
+#cp-inv-detail [data-equip-slot] {
   min-height: 24px;
 }
 
@@ -73,9 +73,33 @@
 }
 
 #cp-inv-head .inv-chip.active,
-#cp-inv-equip {
+#cp-inv-detail [data-equip-slot] {
   color: #fff;
   background: linear-gradient(var(--ro-blue-2), var(--ro-blue-3));
+}
+
+#cp-inv-detail .inv-equip-options button {
+  flex: 1 1 7.5em;
+  align-self: stretch;
+  min-width: 0;
+  padding-inline: 5px;
+  white-space: normal;
+}
+
+#cp-inv-detail .inv-equip-options small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: normal;
+}
+
+@media (max-width: 720px), (max-height: 500px) {
+  #minimap[data-map="gef_dun01"] .ro-title {
+    padding-inline: 3px;
+    font: bold 11px Arial, sans-serif;
+    text-align: center;
+  }
 }
 
 /* A narrow tool strip beside the minimap, using the native HUD chrome. */

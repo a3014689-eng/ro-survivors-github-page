@@ -43,7 +43,7 @@ function createUI(lobby, area, onExit, onCharacter, onRetry, chatUI) {
     <button class="ro-btn" id="town-quick" type="button" hidden>快速組隊</button>
     <div class="town-actions"><button class="ro-btn" id="town-character" type="button" aria-keyshortcuts="C">人物 <kbd class="desktop-only">C</kbd></button><button class="ro-btn" id="town-exit" type="button">離開<span class="town-long">廣場</span></button></div>
     <aside class="town-minimap ro-window" aria-label="南門活動範圍小地圖">
-      <div class="ro-title">活動範圍 <span id="town-count">0 人</span></div>
+      <div class="ro-title" id="town-count" title="在線包含南門與組隊出團的連線玩家"><span>在線 <span id="town-online">—</span></span><span class="town-divider"> / </span><span>南門 <span id="town-local">—</span> 人</span></div>
       <div class="town-minimap-image"><img src="assets/maps/prt_fild08/minimap.png" alt="普隆德拉南門地圖" draggable="false"><span class="town-map-bounds"></span><i class="town-map-self"></i></div>
       <span id="town-coordinates" class="town-coordinates"></span>
     </aside>`;
@@ -64,6 +64,12 @@ function createUI(lobby, area, onExit, onCharacter, onRetry, chatUI) {
     else { $(".town-minimap").before(actions); actions.append(exit); }
   };
   layout(); compact.addEventListener("change", layout);
+  let local = 0, battles = null;
+  const renderCounts = () => {
+    const connected = root.dataset.connection === "online" && local > 0;
+    $("#town-local").textContent = connected ? local : "—";
+    $("#town-online").textContent = connected && battles !== null ? local + battles : "—";
+  };
   Object.assign($(".town-map-bounds").style, {
     left: `${area.bounds.x0 / area.w * 100}%`, top: `${area.bounds.y0 / area.h * 100}%`,
     width: `${(area.bounds.x1 - area.bounds.x0) / area.w * 100}%`, height: `${(area.bounds.y1 - area.bounds.y0) / area.h * 100}%`,
@@ -72,11 +78,13 @@ function createUI(lobby, area, onExit, onCharacter, onRetry, chatUI) {
     root,
     status(value) {
       root.dataset.connection = value;
+      renderCounts();
       $("#town-connection").textContent = ({ online: "已連線", connecting: "正在連線…", reconnecting: "連線中斷，正在重連…", error: "暫時無法連線" })[value] ?? "已離線";
       $("#town-retry").hidden = !["error", "reconnecting"].includes(value);
       chatUI.status(value === "online");
     },
-    count(number) { $("#town-count").textContent = `${number} 人`; root.dataset.players = String(number); },
+    count(number) { local = number; root.dataset.players = String(number); renderCounts(); },
+    battleCount(number) { battles = number; renderCounts(); },
     frame() {
       const x = lobby.player.x, y = lobby.player.y;
       const point = $(".town-map-self");
@@ -123,7 +131,7 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
   // instead of staying together like a party the players built themselves.
   const quickEnded = !!party?.resume && isQuickPartyClient(party.resume);
   if (quickEnded) party.resume.close();
-  const partyReady = party ? mountStandaloneParty({...party,resume:quickEnded?null:party.resume,interactionBlocked,actions:ui.root.querySelector(".town-actions"),onChange:state=>{partyWindow?.update(state);syncQuickEntry();},
+  const partyReady = party ? mountStandaloneParty({...party,onBattleCount:ui.battleCount,resume:quickEnded?null:party.resume,interactionBlocked,actions:ui.root.querySelector(".town-actions"),onChange:state=>{partyWindow?.update(state);syncQuickEntry();},
     onStart:(client,room)=>{if(quickParty?.owns(room))markQuickPartyClient(client);party.onStart(client,room);}}).then(controller => {
     if (disposed) controller?.destroy(); else partyUI = controller;
     if (!disposed && quickEnded) chatUI.system("快速組隊的戰鬥結束，隊伍已解散。想再出發可以再次快速組隊。");

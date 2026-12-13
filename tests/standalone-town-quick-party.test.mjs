@@ -4,8 +4,8 @@ import {createQuickParty, markQuickPartyClient, isQuickPartyClient, quickPartyKe
 import {validTownPartyMessage} from "../ro-survivors-frontend-2026-12-02/standalone-town-party-protocol.js";
 import {PARTY_DEFAULT_TRIP, PARTY_LIMIT, PARTY_STAGES} from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
 
-const tripA = {stage:"prontera",diff:{count:1,damage:1,hp:1,speed:1,events:1}};
-const tripB = {stage:"payon",diff:{count:1,damage:1,hp:1,speed:1,events:1}};
+const tripA = {stage:"prontera",diff:{count:1,damage:1,hp:1,speed:1,events:1,pace:3}};
+const tripB = {...tripA,stage:"payon"};
 
 // A small in-memory South Gate: Presence is each player's live quick.presence(),
 // rooms follow the room service rules (lobby, three seats, leader starts).
@@ -223,12 +223,13 @@ test("start refuses an existing party, a blocked character and invalid trips", (
   assert.match(busy.start(tripA), /已有隊伍/);
 });
 
-test("quick party always uses Normal mode, default details and 1x speed", async () => {
-  const fixed = {stage:"prontera",diff:{count:1,damage:1,hp:1,speed:1,events:1,pace:1}};
+test("quick party always uses Normal mode, default details and 3x speed", async () => {
+  const fixed = tripA;
   assert.deepEqual(quickPartyTrip("prontera"), fixed);
-  assert.equal(quickPartyKey(PARTY_DEFAULT_TRIP), JSON.stringify(fixed));
-  // Easy mode, raised sliders, challenges and a faster pace are not quick-party trips.
-  for (const diff of [{...fixed.diff,easy:1},{...fixed.diff,count:2},{...fixed.diff,pace:2},{...fixed.diff,bank:1}]) {
+  assert.equal(quickPartyKey(fixed), JSON.stringify(fixed));
+  assert.equal(PARTY_DEFAULT_TRIP.diff.pace, 1);
+  // Easy mode, raised sliders, challenges and slower paces are not quick-party trips.
+  for (const diff of [PARTY_DEFAULT_TRIP.diff,{...fixed.diff,easy:1},{...fixed.diff,count:2},{...fixed.diff,pace:2},{...fixed.diff,bank:1}]) {
     assert.equal(quickPartyKey({stage:"prontera",diff}), null, JSON.stringify(diff));
     assert.equal(validQuickSeek({trip:{stage:"prontera",diff},at:5}), null);
   }
@@ -239,8 +240,9 @@ test("quick party always uses Normal mode, default details and 1x speed", async 
   // Whatever settings a caller passes, only the map is kept: both players match.
   const world = town();
   const a = world.add("a","甲"), b = world.add("b","乙");
-  assert.equal(a.quick.start({stage:"prontera",diff:{...fixed.diff,easy:1,count:3,pace:3}}), null);
-  assert.equal(b.quick.start(tripA), null);
+  assert.equal(a.quick.start({stage:"prontera",diff:{...fixed.diff,easy:1,count:3,pace:2}}), null);
+  assert.match(a.messages[0], /一般難度・3x/);
+  assert.equal(b.quick.start(PARTY_DEFAULT_TRIP), null);
   assert.deepEqual(a.quick.presence().trip, fixed);
   await world.settle();
   assert.equal(world.rooms.size, 1);
@@ -251,7 +253,7 @@ test("quick party does not offer the sewer, Byalan or Prontera Castle", () => {
   for (const stage of ["sewer","byalan","prt_castle"]) {
     assert.equal(QUICK_PARTY_STAGES.includes(stage), false, stage);
     assert.equal(quickPartyTrip(stage), null, stage);
-    const trip = {stage, diff:{count:1,damage:1,hp:1,speed:1,events:1,pace:1}};
+    const trip = {...tripA,stage};
     assert.equal(quickPartyKey(trip), null, stage);
     assert.equal(validQuickSeek({trip, at:5}), null, stage);
     const world = town(), a = world.add("a","甲");
@@ -266,7 +268,7 @@ test("Presence and invitations carry only a validated trip", () => {
   assert.equal(validQuickSeek({trip:{stage:"nowhere",diff:{}},at:5}), null);
   const seek = validQuickSeek({trip:tripA,at:5});
   assert.equal(seek.key, quickPartyKey(tripA));
-  assert.equal(quickPartyKey(PARTY_DEFAULT_TRIP), quickPartyKey({...PARTY_DEFAULT_TRIP}));
+  assert.equal(quickPartyKey(tripA), quickPartyKey({...tripA}));
   assert.equal(quickLeader([{id:"b",at:5},{id:"a",at:5},{id:"c",at:1}]).id, "c");
   assert.equal(quickLeader([{id:"b",at:5},{id:"a",at:5}]).id, "a");
   const base = {type:"invite",inviteId:crypto.randomUUID(),code:"ABCDEF",expiresAt:Date.now()+1000};

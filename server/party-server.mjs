@@ -30,6 +30,7 @@ export function createPartyServer({origins=[],allowLocal=true,maxRooms=32,reconn
   if(!Number.isInteger(maxRooms)||maxRooms<1||maxRooms>1024)throw new RangeError("MAX_ROOMS must be an integer between 1 and 1024");
   if(!allowLocal&&!origins.length)throw new Error("ALLOWED_ORIGINS is required in production");
   const rooms = new Map(), limits = new Map(), listed = partyOriginMatcher(origins);
+  const townStreams = new Map();
   const allowedOrigin = origin => listed(origin) || allowLocal && /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(origin ?? "");
   const opaque = () => randomBytes(24).toString("base64url");
   // A battle holds a dropped member's slot longer: coming back from a reload
@@ -50,6 +51,23 @@ export function createPartyServer({origins=[],allowLocal=true,maxRooms=32,reconn
   const broadcast = (room,message,except=0) => {for(const member of room.members.values())if(member.mid!==except)send(member,message);};
   const announce = room => broadcast(room,{t:"room",room:view(room)});
   const active = room => [...room.members.values()].filter(member => member.running && live(member));
+  function battleCount() {
+    let count=0;
+    // A lobby is already counted at the gate. Finished rooms and reserved
+    // reconnect slots can outlive a battle, so membership alone isn't enough.
+    for(const room of rooms.values())if(room.phase==="running")count+=active(room).length;
+    return count;
+  }
+  // Send a snapshot immediately, then only changes and a 25-second heartbeat.
+  // A slow reader must not accumulate queued updates indefinitely.
+  function sendBattleCount(response,count) {
+    if (!response.write(`event: battle-count\ndata: ${count}\n\n`)) {
+      townStreams.delete(response);
+      response.destroy();
+      return;
+    }
+    townStreams.set(response,count);
+  }
   // A hidden tab stops its frame loop, so the battle host must be a member whose
   // game is in the foreground whenever one is available.
   const nextHost = room => { const list=active(room); return list.find(member => !member.away) ?? list[0]; };
@@ -117,6 +135,14 @@ export function createPartyServer({origins=[],allowLocal=true,maxRooms=32,reconn
     if(request.method==="OPTIONS"){response.writeHead(204);response.end();return;}
     const json=(status,value)=>{response.writeHead(status,{"content-type":"application/json; charset=utf-8"});response.end(JSON.stringify(value));};
     const path=new URL(request.url,"http://localhost").pathname;
+    if(request.method==="GET" && path==="/town/stream"){
+      if(townStreams.size>=5000){json(503,{error:"capacity"});return;}
+      response.writeHead(200,{"Content-Type":"text/event-stream","X-Accel-Buffering":"no"});
+      response.once("close",()=>townStreams.delete(response));
+      response.write(`retry: ${3000+Math.floor(Math.random()*5000)}\n\n`);
+      sendBattleCount(response,battleCount());
+      return;
+    }
     if(request.method==="GET" && path==="/health"){
       const at=now();
       // Public monitoring IDs must never expose the code used to join a room.
@@ -273,6 +299,7 @@ export function createPartyServer({origins=[],allowLocal=true,maxRooms=32,reconn
       announce(room);
     });
   });
+  let streamTicks=0;
   const sweep=setInterval(()=>{
     for(const room of rooms.values()){
       if(now()-room.createdAt>roomLifetimeMs){for(const member of room.members.values())member.ws?.close(1008,"room expired");rooms.delete(room.code);continue;}
@@ -285,10 +312,21 @@ export function createPartyServer({origins=[],allowLocal=true,maxRooms=32,reconn
       }
     }
     for(const [key,entry]of limits)if(now()-entry.at>60000)limits.delete(key);
+    if(townStreams.size){
+      const count=battleCount(),heartbeat=++streamTicks%25===0;
+      for(const [response,last] of townStreams)if(heartbeat||count!==last)sendBattleCount(response,count);
+    }
   },1000);sweep.unref();
   return {server,rooms,
     async listen(port=0,host="127.0.0.1"){await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(port,host,resolve);});return `http://${host}:${server.address().port}`;},
-    async close(){clearInterval(sweep);for(const ws of sockets.clients)ws.terminate();await new Promise(resolve=>sockets.close(resolve));await new Promise(resolve=>server.close(resolve));},
+    async close(){
+      clearInterval(sweep);
+      for(const response of townStreams.keys())response.end();
+      townStreams.clear();
+      for(const ws of sockets.clients)ws.terminate();
+      await new Promise(resolve=>sockets.close(resolve));
+      await new Promise(resolve=>server.close(resolve));
+    },
   };
 }
 

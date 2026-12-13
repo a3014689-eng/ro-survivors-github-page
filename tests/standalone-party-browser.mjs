@@ -295,6 +295,7 @@ try{
     report.partyWindowLeave=true;
   }
   report.partyWindow=true;
+  await observer.page.locator('#town-count').filter({hasText:'在線 5 / 南門 5 人'}).waitFor();
   await a.page.locator('[data-party-action="start"]').click();
   for(const person of people){await person.page.waitForFunction(()=>window.__partyTest.world()?.coop,null,{timeout:60000});await person.page.evaluate(()=>window.__partyTest.auto());}
   for(const person of people)await person.page.waitForFunction(()=>{const w=window.__partyTest.world();return w?.coop?.started&&w.coop.mates.size===2&&[...w.coop.mates.values()].every(m=>m.avatar.player);},null,{timeout:60000});
@@ -323,6 +324,7 @@ try{
   assert.equal(await a.page.locator('#chat-log .chat-line').filter({hasText:'三人隊伍聊天驗證'}).count(),1);
   report.partySpeedAndSkipAbsent=true;report.nativeTownChat=true;
   report.partyChatUsesBattleService=true;
+  await observer.page.locator('#town-count').filter({hasText:'在線 5 / 南門 2 人'}).waitFor();
   await runPartyPublicChatChecks({people,observer,legacy:legacyProbe,report,results,
     stopRelay:async()=>chatRelay.close(),startRelay:async()=>{chatRelay=await createTownChatRelay(relayOptions);}});
   for(const person of people)await person.page.evaluate(()=>{const w=window.__partyTest.world();w.spawn=()=>{};for(const weapon of w.weapons)weapon.timer=99999;});
@@ -548,6 +550,7 @@ try{
   }
   for(const person of people){if(!await person.page.locator('#chat-tabs .general').isVisible())await person.page.locator('#chat-toggle').click();await person.page.locator('#chat-tabs .general').click();await person.page.locator('#chat-log .chat-line.general').filter({hasText:'出團公開發話驗證'}).waitFor();}
   report.publicChatHistoryOnReturn=true;
+  await observer.page.locator('#town-count').filter({hasText:'在線 5 / 南門 5 人'}).waitFor();
   report.returnToTown=true;
   // The team survives the battle: same three members back in the lobby, nobody ready,
   // the leader still leads and can take everyone out again.

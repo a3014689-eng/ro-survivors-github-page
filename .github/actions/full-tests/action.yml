@@ -27,6 +27,9 @@ runs:
     - name: Run standalone browser tests
       shell: bash
       run: npm run test:browser
+    - name: Verify standalone Kafra presets
+      shell: bash
+      run: npm run test:presets
     - name: Run Glast Heim story browser tests
       shell: bash
       run: node tests/glast-heim-story-browser.mjs

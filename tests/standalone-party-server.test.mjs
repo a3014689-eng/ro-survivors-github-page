@@ -33,6 +33,45 @@ async function connect(base,credentials,options={}){
   return {ws,messages,next,send:value=>ws.send(JSON.stringify(value))};
 }
 
+test("town counts only live battle participants, including after reconnect and before returning from results",async t=>{
+  const app=createPartyServer(),base=await app.listen();
+  t.after(()=>app.close());
+  const owner=await request(base,"/rooms",{profile:profile("甲")});
+  const mate=await request(base,`/rooms/${owner.code}/join`,{profile:profile("乙")});
+  const join=({code,mid,token})=>connect(base,{code,mid,token});
+  const a=await join(owner),b=await join(mate);
+  const response=await fetch(base+"/town/stream",{signal:AbortSignal.timeout(12000)});
+  assert.equal(response.status,200);
+  const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer="";
+  async function expectCount(expected){
+    for(;;){
+      while(!buffer.includes("\n\n")){
+        const {done,value}=await reader.read();
+        assert.equal(done,false);buffer+=value;
+      }
+      const end=buffer.indexOf("\n\n"),event=buffer.slice(0,end);
+      buffer=buffer.slice(end+2);
+      if(event.startsWith("retry:"))continue;
+      assert.equal(event,`event: battle-count\ndata: ${expected}`);
+      return;
+    }
+  }
+  await expectCount(0);
+  for(const [peer,mid] of [[a,1],[b,2]]){
+    const ready=peer.next(m=>m.t==="room"&&m.room.members.some(x=>x.mid===mid&&x.ready));
+    peer.send({t:"ready",ready:true});await ready;
+  }
+  const started=b.next(m=>m.t==="start");a.send({t:"start"});await started;
+  const enter=async peer=>{const joined=peer.next(m=>m.t==="runWelcome");peer.send({t:"runReady"});await joined;};
+  await enter(a);await expectCount(1);
+  await enter(b);await expectCount(2);
+  b.ws.close();await expectCount(1);
+  const rejoined=await join(mate);await enter(rejoined);await expectCount(2);
+  a.send({t:"run",d:{k:"over",win:true}});await expectCount(0);
+  await reader.cancel();
+});
+
 test("health lists independent monitoring IDs, UTC creation times and fresh ages without invitation credentials",async t=>{
   const start=Date.parse("2026-12-09T00:00:00Z");let at=start;
   const app=createPartyServer({now:()=>at}),base=await app.listen();t.after(()=>app.close());

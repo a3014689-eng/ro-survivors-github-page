@@ -18,6 +18,30 @@ export function partyServerURL(address) {
   return url;
 }
 
+// Count only. Gate visitors do not need a room or any player credentials.
+export function subscribeBattleCount(serverUrl, onCount, EventSourceImpl=globalThis.EventSource) {
+  if (!onCount || !EventSourceImpl) return;
+  const url = new URL("town/stream", partyServerURL(serverUrl));
+  let source, expiry, closed = false;
+  try { source = new EventSourceImpl(url.href); }
+  catch { return; }
+  const clearCount = () => {
+    clearTimeout(expiry);
+    if (!closed) onCount(null);
+  };
+  source.addEventListener("battle-count", event => {
+    if (closed) return;
+    const count = Number(event.data);
+    if (!/^\d+$/.test(event.data) || !Number.isSafeInteger(count)) return clearCount();
+    clearTimeout(expiry);
+    // Even an unchanged number is refreshed every 25 seconds.
+    expiry = setTimeout(clearCount, 55000);
+    onCount(count);
+  });
+  source.addEventListener("error", clearCount);
+  return () => { closed = true; clearTimeout(expiry); source.close(); };
+}
+
 // The party slot survives a page reload: this tab keeps its room credentials
 // so it can reconnect to the same slot (and role) instead of joining again.
 const SAVED_PARTY = "ro-party-session";
