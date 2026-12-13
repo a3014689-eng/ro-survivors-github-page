@@ -5,3 +5,4 @@ Editing this file triggers a redeploy.
 - 2026-12-13: 1st-job talent points after promotion raised
 - 2026-12-13: both skill paths learnable
 - 2026-12-13: Endless Tower open to every job
+- 2026-12-13: tower speed x1-x5 on every floor
