@@ -159,6 +159,10 @@ try {
   assert.equal(await tip.locator("b").first().textContent(), "骨製頭盔");
   assert.match(await tip.innerText(), /Tier 4/);
   assert.match(await tip.locator(".base-stats").innerText(), /DEF/);
+  await loot.getByAltText("風靈拳套").hover();
+  assert.equal(await tip.locator("b").first().textContent(), "風靈拳套");
+  assert.match(await tip.innerText(), /Tier 4/);
+  assert.match(await tip.locator(".base-stats").innerText(), /ATK/);
   await loot.getByAltText("死靈卡片").hover();
   assert.equal(await tip.locator("b").first().textContent(), "死靈卡片");
   assert.match(await tip.innerText(), /武器/);

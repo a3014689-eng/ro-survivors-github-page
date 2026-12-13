@@ -39,6 +39,15 @@ runs:
     - name: Run three-player party browser tests
       shell: bash
       run: node tests/standalone-party-browser.mjs --direct-invites
+    - name: Run Ant Nest practice browser tests
+      shell: bash
+      run: node tests/ant-hell-browser.mjs
+    - name: Run world boss browser tests
+      shell: bash
+      run: node tests/world-boss-browser.mjs
+    - name: Run world boss party browser tests
+      shell: bash
+      run: node tests/world-boss-party-browser.mjs
     - name: Run south-gate expedition captain browser tests
       shell: bash
       run: npm run test:captain

@@ -276,7 +276,16 @@
     "deviruchi": "sprites/geffen_dungeon/deviruchi.json",
     "marionette": "sprites/geffen_dungeon/marionette.json",
     "doppelganger": "sprites/geffen_dungeon/doppelganger.json",
-    "fx_biolab_aura": "sprites/biolab/fx_biolab_aura.json"
+    "fx_biolab_aura": "sprites/biolab/fx_biolab_aura.json",
+    "maya": "sprites/ant_hell/maya.json",
+    "maya_enraged": "sprites/ant_hell/maya_enraged.json",
+    "andre": "sprites/ant_hell/andre.json",
+    "deniro": "sprites/ant_hell/deniro.json",
+    "piere": "sprites/ant_hell/piere.json",
+    "soldier_andre": "sprites/ant_hell/soldier_andre.json",
+    "vitata": "sprites/ant_hell/vitata.json",
+    "giearth": "sprites/ant_hell/giearth.json",
+    "ant_egg": "sprites/ant_hell/ant_egg.json"
   },
   "icons": {
     "job_knight": "icons/job_knight.png",
@@ -2262,7 +2271,32 @@
     "geffen_dungeon_monster_clothes": "sounds/monster_clothes.wav",
     "geffen_dungeon_doppleganger_damage": "sounds/geffen_dungeon/geffen_dungeon_doppleganger_damage.wav",
     "geffen_dungeon_doppleganger_die": "sounds/doppleganger_die.wav",
-    "monk_fury": "sounds/monk_fury.wav"
+    "monk_fury": "sounds/monk_fury.wav",
+    "ant_hell_maya_move": "sounds/ant_hell/ant_hell_maya_move.wav",
+    "ant_hell_maya_attack1": "sounds/ant_hell/ant_hell_maya_attack1.wav",
+    "ant_hell_maya_attack2": "sounds/ant_hell/ant_hell_maya_attack2.wav",
+    "ant_hell_monster_flesh": "sounds/monster_flesh.wav",
+    "ant_hell_maya_die1": "sounds/ant_hell/ant_hell_maya_die1.wav",
+    "ant_hell_maya_die2": "sounds/ant_hell/ant_hell_maya_die2.wav",
+    "ant_hell_horn_scaraba_stand": "sounds/ant_hell/ant_hell_horn_scaraba_stand.wav",
+    "ant_hell_andre_stand": "sounds/ant_hell/ant_hell_andre_stand.wav",
+    "ant_hell_andre_move": "sounds/ant_hell/ant_hell_andre_move.wav",
+    "ant_hell_andre_attack": "sounds/ant_hell/ant_hell_andre_attack.wav",
+    "ant_hell_monster_shell": "sounds/monster_shell.wav",
+    "ant_hell_monster_insect": "sounds/monster_insect.wav",
+    "ant_hell_andre_die": "sounds/ant_hell/ant_hell_andre_die.wav",
+    "ant_hell_soldier_andre_stand": "sounds/ant_hell/ant_hell_soldier_andre_stand.wav",
+    "ant_hell_soldier_andre_move": "sounds/ant_hell/ant_hell_soldier_andre_move.wav",
+    "ant_hell_soldier_andre_attack": "sounds/ant_hell/ant_hell_soldier_andre_attack.wav",
+    "ant_hell_soldier_andre_damage": "sounds/ant_hell/ant_hell_soldier_andre_damage.wav",
+    "ant_hell_soldier_andre_die": "sounds/ant_hell/ant_hell_soldier_andre_die.wav",
+    "ant_hell_vitata_attack": "sounds/ant_hell/ant_hell_vitata_attack.wav",
+    "ant_hell_vitata_die": "sounds/ant_hell/ant_hell_vitata_die.wav",
+    "ant_hell_giearth_move": "sounds/ant_hell/ant_hell_giearth_move.wav",
+    "ant_hell_giearth_attack": "sounds/ant_hell/ant_hell_giearth_attack.wav",
+    "ant_hell_monster_clothes": "sounds/monster_clothes.wav",
+    "ant_hell_giearth_die": "sounds/ant_hell/ant_hell_giearth_die.wav",
+    "ant_hell_ant_egg_die": "sounds/ant_hell/ant_hell_ant_egg_die.wav"
   },
   "bgm": {
     "field": "bgm/field.mp3",
@@ -2281,7 +2315,8 @@
     "orc_village": "bgm/orc_village.mp3",
     "labyrinth": "bgm/labyrinth.mp3",
     "glast_heim": "bgm/glast_heim.mp3",
-    "geffen_dungeon": "bgm/geffen_dungeon.mp3"
+    "geffen_dungeon": "bgm/geffen_dungeon.mp3",
+    "ant_hell": "bgm/ant_hell.mp3"
   },
   "maps": {
     "prt_fild08": "maps/prt_fild08/map.json",
@@ -2307,7 +2342,8 @@
     "gef_fild10": "maps/gef_fild10/map.json",
     "prt_maze02": "maps/prt_maze02/map.json",
     "gl_chyard": "maps/gl_chyard/map.json",
-    "gef_dun01": "maps/gef_dun01/map.json"
+    "gef_dun01": "maps/gef_dun01/map.json",
+    "anthell02": "maps/anthell02/map.json"
   },
   "characters": {
     "bodies": {

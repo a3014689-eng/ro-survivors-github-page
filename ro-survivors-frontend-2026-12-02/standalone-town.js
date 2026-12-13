@@ -16,6 +16,7 @@ import { mountTownServices, requestSoloLaunch } from "./standalone-town-services
 export { townArrivalPoint } from "./standalone-town-services.js";
 import { createQuickParty, markQuickPartyClient, isQuickPartyClient } from "./standalone-town-quick-party.js";
 import { createTownInspect } from "./standalone-town-inspect.js";
+import { mountWorldBossTicker } from "./standalone-world-boss.js";
 
 export function prepareSouthGateMap(source, cellSize, tileSize) {
   const area = createTownArea(source.walk, cellSize);
@@ -280,10 +281,13 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
   window.addEventListener("offline", offline);
   window.addEventListener("online", online);
   document.addEventListener("visibilitychange", visibility);
+  // World boss announcements from the battle service, only while at the south gate.
+  const worldBossTicker = party ? mountWorldBossTicker({ root: ui.root, system: line => chatUI.system(line) }) : null;
   const originalDestroy = lobby.destroy.bind(lobby);
   lobby.destroy = () => {
     if (!disposed) {
       disposed = true; bootGeneration++;
+      worldBossTicker?.destroy();
       rooms.dispose();
       lobby.setAvatar = nativeSetAvatar;
       restoreCamera();
@@ -326,6 +330,7 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
   if(!disposed&&captain)captainUI=mountTownCaptain({...captain,lobby,area,getParty:()=>partyUI,onQuick:quickParty?chooseQuick:null,getQuick:()=>quickParty});
   if(!disposed&&services)servicesUI=mountTownServices({lobby,area,services,context:{
     solo:(title,launch)=>requestSoloLaunch({getParty:()=>partyUI,showDialog:captain?.showDialog??party?.showDialog,title,launch}),
+    getParty:()=>partyUI,
   }});
   if (!disposed) void boot();
   if(!disposed&&quick)startQuick(quick);

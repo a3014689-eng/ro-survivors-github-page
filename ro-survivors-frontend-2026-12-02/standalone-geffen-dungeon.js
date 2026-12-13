@@ -86,8 +86,11 @@ export function registerGeffenDungeonGearDrops(table) {
   })) {
     table[id] = table[source].map(drop => ({ ...drop }));
   }
+  // Only the dungeon copy rolls a T4 Claw. Keep the original skeleton loot intact.
+  table.geffen_ghoul.push({ id: 1809, rate: 50 });
   table.mighty_deviruchi = [{ id: 5038, rate: 150 }, { id: 2255, rate: 100 }];
   table.doppelganger = [
     { id: 5017, rate: 250 }, { id: 1163, rate: 200 }, { id: 2511, rate: 150 }, { id: 1234, rate: 100 },
+    { id: 1813, rate: 100 },
   ];
 }

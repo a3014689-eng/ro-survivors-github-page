@@ -1,4 +1,6 @@
 import http from "node:http";
+import {createWorldBoss} from "./world-boss.mjs";
+import {validWorldBossRequest,WORLD_BOSS_STREAM_SECS} from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-protocol.js";
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
@@ -26,7 +28,17 @@ export function partyOriginMatcher(entries) {
 // token. 1008 stays for sessions that are really over (expired, bad hello).
 export const PARTY_CLOSE = Object.freeze({replaced:4001,slow:4002,rate:4003});
 
-export function createPartyServer({origins=[],allowLocal=true,maxRooms=32,reconnectMs=30000,runReconnectMs=180000,roomLifetimeMs=6*60*60*1000,now=Date.now,log=()=>{}}={}) {
+// Which world boss player key a request may use. Anonymous browser ids only for
+// now; an account login will verify its token here and return "account:<id>".
+export const anonymousWorldBossIdentity = ask => ask.kind==="anon" ? `anon:${ask.id}` : null;
+
+// World boss announcements for the south gate: a server-sent event stream. Each
+// connection gets the public state when it opens, then "notice" events as they
+// happen and "state" when the pool changed (at most every WORLD_BOSS_STREAM_SECS).
+export const WORLD_BOSS_STREAM_LIMIT = 5000, WORLD_BOSS_STREAM_PER_IP = 12;
+const streamState = view => view && JSON.stringify({now:view.now,active:view.active,next:view.next,event:view.event&&(({top,feed,...event})=>event)(view.event)});
+
+export function createPartyServer({worldBoss=null,worldBossIdentity=anonymousWorldBossIdentity,origins=[],allowLocal=true,maxRooms=32,reconnectMs=30000,runReconnectMs=180000,roomLifetimeMs=6*60*60*1000,now=Date.now,log=()=>{}}={}) {
   if(!Number.isInteger(maxRooms)||maxRooms<1||maxRooms>1024)throw new RangeError("MAX_ROOMS must be an integer between 1 and 1024");
   if(!allowLocal&&!origins.length)throw new Error("ALLOWED_ORIGINS is required in production");
   const rooms = new Map(), limits = new Map(), listed = partyOriginMatcher(origins);
@@ -37,7 +49,7 @@ export function createPartyServer({origins=[],allowLocal=true,maxRooms=32,reconn
   // means loading the game, picking the character and walking to the south gate.
   const graceOf = room => room.phase==="running" ? Math.max(reconnectMs,runReconnectMs) : reconnectMs;
   const sameToken = (a,b) => typeof a === "string" && typeof b === "string" && /^[A-Za-z0-9_-]{32}$/.test(b) && a.length === b.length && timingSafeEqual(Buffer.from(a),Buffer.from(b));
-  const errors = { bad_request:400, missing:404, full:409, started:409, name_taken:409, capacity:503, rate:429, upgrade_required:426 };
+  const errors = { unauthorized:401, bad_request:400, missing:404, full:409, started:409, name_taken:409, capacity:503, rate:429, upgrade_required:426 };
   const fail = code => { throw Object.assign(Error(code),{code}); };
   const live = member => member?.ws?.readyState === WebSocket.OPEN;
   function send(member, message) {
@@ -151,7 +163,35 @@ export function createPartyServer({origins=[],allowLocal=true,maxRooms=32,reconn
         createdAt:new Date(room.createdAt).toISOString(),
         ageSeconds:Math.max(0,Math.floor((at-room.createdAt)/1000)),
       }));
-      json(200,{ok:true,v:PARTY_VERSION,limit:PARTY_LIMIT,rooms:roomDetails.length,roomDetails});return;
+      json(200,{ok:true,v:PARTY_VERSION,worldBoss:!!worldBoss,limit:PARTY_LIMIT,rooms:roomDetails.length,roomDetails});return;
+    }
+    // World boss: GET is the public status; POST asks for one's own standing
+    // and may carry a report of hunt points (server/world-boss.mjs).
+    if(path==="/world-boss/stream"){
+      if(!worldBoss||request.method!=="GET"){json(404,{error:"missing"});return;}
+      const ip=request.socket.remoteAddress;
+      if(wbStreams.size>=WORLD_BOSS_STREAM_LIMIT||[...wbStreams].filter(stream=>stream.ip===ip).length>=WORLD_BOSS_STREAM_PER_IP){json(503,{error:"capacity"});return;}
+      // Spread reconnects after a restart over 3–8 s.
+      response.writeHead(200,{"Content-Type":"text/event-stream","Connection":"keep-alive","X-Accel-Buffering":"no"});
+      response.write(`retry: ${3000+Math.floor(Math.random()*5000)}\n\n`);
+      const stream={ip,response,send(type,data){response.write(`event: ${type}\ndata: ${typeof data==="string"?data:JSON.stringify(data)}\n\n`);}};
+      wbStreams.add(stream);
+      try{stream.send("state",streamState(worldBoss.view()));}catch{}
+      request.on("close",()=>wbStreams.delete(stream));
+      return;
+    }
+    if(path==="/world-boss"){
+      try{
+        if(!worldBoss)fail("missing");
+        if(request.method==="GET"){json(200,worldBoss.view());return;}
+        if(request.method!=="POST")fail("missing");
+        if(limited(`wb:${request.socket.remoteAddress}`,1,600,60000))fail("rate");
+        const ask=validWorldBossRequest(await body(request));if(!ask)fail("bad_request");
+        const key=await worldBossIdentity(ask,request);if(!key)fail("unauthorized");
+        const result=ask.run?worldBoss.report({...ask,key}):null;
+        json(200,{...worldBoss.view(key),...result?{report:result}:{}});
+      }catch(error){json(errors[error.code] ?? 500,{error:error.code ?? "internal"});}
+      return;
     }
     try{
       if(request.method!=="POST")fail("missing");
@@ -317,21 +357,46 @@ export function createPartyServer({origins=[],allowLocal=true,maxRooms=32,reconn
       for(const [response,last] of townStreams)if(heartbeat||count!==last)sendBattleCount(response,count);
     }
   },1000);sweep.unref();
+  const worldBossSave=setInterval(()=>{try{worldBoss?.tick();worldBoss?.save();}catch(error){log(`world boss save failed: ${error.message}`);}},10000);worldBossSave.unref();
+  // The stream: notices as they happen, the state when it changed, a keep-alive.
+  const wbStreams=new Set();let wbLastState=null,wbStreamTicks=0;
+  const toStreams=(type,data)=>{for(const stream of wbStreams)try{stream.send(type,data);}catch{wbStreams.delete(stream);}};
+  const unsubscribeWorldBoss=worldBoss?.subscribe?.((type,data)=>toStreams("notice",{type,...data}));
+  const worldBossStream=setInterval(()=>{
+    if(!worldBoss)return;
+    try{worldBoss.tick();}catch{}
+    if(!wbStreams.size)return;
+    wbStreamTicks++;
+    if(wbStreamTicks%WORLD_BOSS_STREAM_SECS===0){const state=streamState(worldBoss.view());if(state!==wbLastState){wbLastState=state;toStreams("state",state);}}
+    if(wbStreamTicks%25===0)for(const stream of wbStreams)try{stream.response.write(": keep-alive\n\n");}catch{wbStreams.delete(stream);}
+  },1000);worldBossStream.unref();
   return {server,rooms,
     async listen(port=0,host="127.0.0.1"){await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(port,host,resolve);});return `http://${host}:${server.address().port}`;},
     async close(){
       clearInterval(sweep);
+      clearInterval(worldBossSave);
+      clearInterval(worldBossStream);
+      unsubscribeWorldBoss?.();
+      for(const stream of wbStreams)stream.response.end();
+      wbStreams.clear();
       for(const response of townStreams.keys())response.end();
       townStreams.clear();
       for(const ws of sockets.clients)ws.terminate();
       await new Promise(resolve=>sockets.close(resolve));
       await new Promise(resolve=>server.close(resolve));
+      // Saved after the last requests drained, so no late report is lost.
+      try{worldBoss?.save();}catch{}
     },
   };
 }
 
 if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)){
-  const app=createPartyServer({origins:(process.env.ALLOWED_ORIGINS??"").split(",").map(origin=>origin.trim()).filter(Boolean),allowLocal:process.env.NODE_ENV!=="production",maxRooms:Number(process.env.MAX_ROOMS??32),log:message=>console.log(message)});
+  const env=process.env,worldBoss=env.WORLD_BOSS==="off"?null:createWorldBoss({
+    times:env.WORLD_BOSS_TIMES==="always"?"always":env.WORLD_BOSS_TIMES?env.WORLD_BOSS_TIMES.split(",").map(time=>time.trim()).filter(time=>/^\d{2}:\d{2}$/.test(time)):undefined,
+    minutes:env.WORLD_BOSS_MINUTES?Number(env.WORLD_BOSS_MINUTES):undefined,
+    firstPool:env.WORLD_BOSS_FIRST_POOL?Number(env.WORLD_BOSS_FIRST_POOL):undefined,
+    file:env.WORLD_BOSS_FILE||null,log:message=>console.log(message)});
+  const app=createPartyServer({worldBoss,origins:(process.env.ALLOWED_ORIGINS??"").split(",").map(origin=>origin.trim()).filter(Boolean),allowLocal:process.env.NODE_ENV!=="production",maxRooms:Number(process.env.MAX_ROOMS??32),log:message=>console.log(message)});
   const address=await app.listen(Number(process.env.PORT??8787),process.env.HOST??"127.0.0.1");console.log(`Party room service listening at ${address}`);
   for(const signal of ["SIGTERM","SIGINT"])process.once(signal,()=>app.close().then(()=>process.exit(0)));
 }
