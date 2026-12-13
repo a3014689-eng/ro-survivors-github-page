@@ -17,11 +17,13 @@ export const FORK_CHEATS={
   // 2nd jobs may put points in all three specialization branches instead of only the chosen one.
   allSpecializations:true,
   // Both upgrade paths of a skill can be learned (normally picking one locks the other).
-  allSkillPaths:true,
+  allSkillPaths:false,
   // Every character can enter the Endless Tower, including jobs without a 2nd job (gunslinger, ninja).
   towerForAll:true,
   // Endless Tower speed button: these speeds, on every floor (normally x2/x4 and only on floors already cleared).
   towerSpeeds:[1,2,3,4,5],
+  // Per-character stat overrides: a character saved with forkStats:{maxHp:9999,matk:9999} gets exactly those final values.
+  statOverrides:true,
 };
 
 const TWEAKS=[
@@ -87,6 +89,19 @@ const TWEAKS=[
     // limit=best>0&&run.wave.n<=best?best:0  -> no floor limit
     pattern:/([\w$]+)=([\w$])>0&&([\w$])\.wave\.n<=\2\?\2:0/g,
     replace:match=>FORK_CHEATS.towerSpeeds?match.replace(/=.*/,"=1e9"):match,
+  },
+  {
+    name:"stat overrides (source)",
+    // loadout builder: return{applyStats:v=>o.forEach(x=>x(v)),...  -> also tag the stats with the character's forkStats
+    pattern:/return\{applyStats:([\w$])=>([\w$])\.forEach\(([\w$])=>\3\(\1\)\),/g,
+    replace:(match,v,list,x)=>FORK_CHEATS.statOverrides
+      ?`return{applyStats:${v}=>(${list}.forEach(${x}=>${x}(${v})),a.forkStats&&Object.defineProperty(${v},"__fs",{value:a.forkStats,configurable:!0})),`:match,
+  },
+  {
+    name:"stat overrides (final)",
+    // ...,finish(stats),stats.maxHp=Math.max(30,Math.round(stats.maxHp))  -> then apply the overrides
+    pattern:/([\w$]+)\(([\w$])\),\2\.maxHp=Math\.max\(30,Math\.round\(\2\.maxHp\)\)/g,
+    replace:(match,fn,t)=>FORK_CHEATS.statOverrides?`${match},${t}.__fs&&Object.assign(${t},${t}.__fs)`:match,
   },
 ];
 
