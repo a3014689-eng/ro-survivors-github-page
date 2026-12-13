@@ -184,7 +184,8 @@ body:has(#shop:not(.hidden)) .sp-top {
 /* The run-stats window is opened on purpose, so it sits above the battle strip and the
    party loot feed (both z-index 6 in #hud) instead of being covered by them. */
 #run-stats { z-index: 7; }
-#hud.has-battle-controls #speed-btn { display: none; }
+/* Solo has a speed control. Party members see their shared speed by the timer. */
+body:not(.in-standalone-party-battle) #hud.has-battle-controls #speed-btn { display: none; }
 .battle-auto-controls, .battle-auto-list { display: grid; gap: 2px; }
 .battle-auto-list[hidden] { display: none; }
 #battle-controls .battle-controls-title {

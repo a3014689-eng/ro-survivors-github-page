@@ -34,12 +34,34 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
   headingObserver?.observe(heading);window.addEventListener("resize",placeActions);placeActions();
   button.onclick=()=>{opened=true;render();};
   const closeDialog=()=>{opened=false;hideDialog();};
+  // Room updates can arrive while the leader is still waiting for a trip change.
+  // Keep the last server room authoritative, and show the proposal separately.
+  let proposal=null;
+  function clearProposal(message=""){
+    if(!proposal)return;
+    clearTimeout(proposal.timer);
+    proposal=null;
+    notice=message;
+  }
+  function propose(trip,confirmed){
+    if(proposal||!client||!room||room.phase!=="lobby"||room.leader!==client.me||connection!=="online"||busy||starting||destroyed)return false;
+    if(!client.setTrip(trip))return false;
+    error="";
+    notice="正在向伺服器確認地圖與難度…";
+    const timer=setTimeout(()=>{
+      clearProposal("尚未收到設定確認，請核對目前的地圖與速度。");
+      changed();render();
+    },8000);
+    proposal={trip,confirmed,timer};
+    changed();
+    return true;
+  }
   // Notifies the south-gate party window; battle uses its own teammate frame.
   const readyBlocked=()=>{
-    if(!client||!room||room.phase!=="lobby"||connection!=="online"||busy||starting||destroyed)return true;
+    if(proposal||!client||!room||room.phase!=="lobby"||connection!=="online"||busy||starting||destroyed)return true;
     try{return !!canStart(room.trip);}catch{return true;}
   };
-  const changed=()=>{try{onChange({room:destroyed||starting?null:room,me:client?.me??null,connection,canReady:!readyBlocked()});}catch{}};
+  const changed=()=>{try{onChange({room:destroyed||starting?null:room,me:client?.me??null,connection,canReady:!readyBlocked(),proposedTrip:proposal?.trip??null});}catch{}};
   // Shared by the dialog's 準備 button and the south-gate party window.
   function toggleReady(){
     if(readyBlocked()||interactionBlocked())return false;
@@ -47,10 +69,21 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
     client.setProfile(profile());return client.ready(!me?.ready)!==false;
   }
   const updateButton=()=>{button.textContent=room?`組隊 ${room.members.length}/${PARTY_LIMIT}`:"組隊";changed();};
-  function showFailure(reason){error=partyErrorText(reason);if(!destroyed)render();else onError(error);}
+  function showFailure(reason){clearProposal();changed();error=partyErrorText(reason);if(!destroyed)render();else onError(error);}
   const handlers={
-    onRoom:value=>{room=value;updateButton();render();},
-    onStatus:value=>{connection=value;changed();render();},onError:showFailure,
+    onRoom:value=>{
+      room=value;
+      if(proposal){
+        if(room.phase!=="lobby"||room.leader!==client?.me)clearProposal();
+        else if(JSON.stringify(room.trip)===JSON.stringify(proposal.trip))clearProposal(proposal.confirmed);
+      }
+      updateButton();render();
+    },
+    onStatus:value=>{
+      connection=value;
+      if(value!=="online")clearProposal("連線中斷，請在重連後核對隊伍設定。");
+      changed();render();
+    },onError:showFailure,
     onStart:value=>{
       if(destroyed||starting)return;
       const blocked=canStart(value.trip);
@@ -113,8 +146,7 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
     const back=()=>{if(settled||destroyed)return false;settled=true;opened=true;return true;};
     chooseTrip(trip=>{
       if(!back())return;
-      if(client&&room?.phase==="lobby"&&room.leader===client.me&&client.setTrip(trip))notice="已更新地圖與難度，請所有隊員重新準備。";
-      else error="目前無法更改地圖，請確認戰鬥連線後再試。";
+      if(!propose(trip,"已更新地圖與難度，請所有隊員重新準備。"))error="目前無法更改地圖，請確認戰鬥連線後再試。";
       render();
     },()=>{if(back())render();});
   }
@@ -141,7 +173,7 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
       }},
     ]);
   }
-  function leaveParty(){client?.close();client=null;room=null;error="";notice="";more=false;updateButton();render();}
+  function leaveParty(){clearProposal();client?.close();client=null;room=null;error="";notice="";more=false;updateButton();render();}
   function receiveInvitation(){
     const invitation=consumePartyInvitation();if(!invitation)return;
     code=invitation;invited=true;opened=!interactionBlocked();notice="";
@@ -171,17 +203,18 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
       buttons=[...(invited?[{label:"接受邀請並加入",primary:true,key:"join",row:"main",run:()=>enter(true)},{label:"自行建立隊伍",key:"create",row:"main",run:()=>enter(false)}]:[{label:"建立隊伍",primary:true,key:"create",row:"main",run:()=>enter(false)},...more?[{label:"用房號加入",key:"join",row:"main",run:()=>enter(true)}]:[]]),{label:"返回南門",key:"close",row:"quiet",run:closeDialog}];
     }else{
       const me=room.members.find(member=>member.mid===client?.me),leader=room.leader===client?.me;
-      const blocked=canStart(room.trip),ready=room.members.length>=2&&room.members.every(member=>member.online&&member.ready);
+      const trip=proposal?.trip??room.trip;
+      const blocked=canStart(trip),ready=!proposal&&room.members.length>=2&&room.members.every(member=>member.online&&member.ready);
       const rows=Array.from({length:PARTY_LIMIT},(_,index)=>{
         const member=room.members[index];
         return member?`<li><strong>${escape(member.name)}${member.mid===room.leader?' <small>隊長</small>':""}</strong><span>${!member.online?"重新連線中":member.ready?"已準備":"尚未準備"}</span></li>`:'<li class="party-empty"><span>等待隊員加入</span></li>';
       }).join("");
       const full=room.members.length>=PARTY_LIMIT;
-      html=`<div class="standalone-party">${full?"":'<p class="party-note">點南門玩家即可邀請入隊。</p>'}<div class="party-trip"><div class="party-trip-text">${tripSummary(room.trip)}</div>${chooseTrip&&!leader?'<p class="party-note">由隊長選擇地圖與難度。</p>':""}</div><ul class="party-members">${rows}</ul><p class="party-note" role="status">${notice|| (connection!=="online"?"戰鬥連線中斷，正在重連…":room.phase==="lobby"?"全員準備後，由隊長出發。":"隊伍正在戰鬥中，結束後可以一起再出發。")}</p>${run?pendingBox(run):blocked?`<p class="error">${escape(blocked)}</p>`:""}${error?`<p class="error" role="alert">${escape(error)}</p>`:""}<details class="party-more"${more?" open":""}><summary>其他加入方式</summary><div class="party-more-body"><label for="party-invite-link">邀請連結</label><input id="party-invite-link" class="ro-input" value="${escape(partyInvitationURL(document.baseURI,room.code))}" readonly><p class="party-note">不在南門的朋友開啟連結，選好自己的角色後就會加入。</p><label for="party-current-code">房號</label><input id="party-current-code" class="ro-input" value="${escape(room.code)}" readonly></div></details></div>`;
-      buttons=[{label:me?.ready?"取消準備":"準備",primary:!me?.ready,key:"ready",row:"main",disabled:connection!=="online"||!!blocked,
+      html=`<div class="standalone-party">${full?"":'<p class="party-note">點南門玩家即可邀請入隊。</p>'}<div class="party-trip"><div class="party-trip-text">${tripSummary(trip)}</div>${chooseTrip&&!leader?'<p class="party-note">由隊長選擇地圖與難度。</p>':""}</div><ul class="party-members">${rows}</ul><p class="party-note" role="status">${notice|| (connection!=="online"?"戰鬥連線中斷，正在重連…":room.phase==="lobby"?"全員準備後，由隊長出發。":"隊伍正在戰鬥中，結束後可以一起再出發。")}</p>${run?pendingBox(run):blocked?`<p class="error">${escape(blocked)}</p>`:""}${error?`<p class="error" role="alert">${escape(error)}</p>`:""}<details class="party-more"${more?" open":""}><summary>其他加入方式</summary><div class="party-more-body"><label for="party-invite-link">邀請連結</label><input id="party-invite-link" class="ro-input" value="${escape(partyInvitationURL(document.baseURI,room.code))}" readonly><p class="party-note">不在南門的朋友開啟連結，選好自己的角色後就會加入。</p><label for="party-current-code">房號</label><input id="party-current-code" class="ro-input" value="${escape(room.code)}" readonly></div></details></div>`;
+      buttons=[{label:me?.ready?"取消準備":"準備",primary:!me?.ready,key:"ready",row:"main",disabled:!!proposal||connection!=="online"||!!blocked,
         run:toggleReady},
         {label:navigator.share?"分享邀請連結":"複製邀請連結",key:"share",row:"sub",run:()=>void shareInvitation()},
-        ...leader&&chooseTrip?[{label:"選擇地圖",key:"trip",row:"sub",disabled:connection!=="online",run:pickTrip}]:[],
+        ...leader&&chooseTrip?[{label:"選擇地圖",key:"trip",row:"sub",disabled:!!proposal||connection!=="online",run:pickTrip}]:[],
         ...leader?[{label:"出發",primary:true,key:"start",row:"main",disabled:!ready||connection!=="online",run:()=>client.start()}]:[],
         {label:"離開隊伍",key:"leave",row:"quiet",run:leaveParty},{label:"返回南門",key:"close",row:"quiet",run:closeDialog}];
     }
@@ -239,17 +272,16 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
       client.setProfile(profile());return client.ready(!!value)!==false;
     },
     start(){
-      if(!client||!room||room.phase!=="lobby"||room.leader!==client.me||connection!=="online"||busy||starting||destroyed)return false;
+      if(proposal||!client||!room||room.phase!=="lobby"||room.leader!==client.me||connection!=="online"||busy||starting||destroyed)return false;
       return client.start()!==false;
     },
     editingCharacter(){if(client&&room?.phase==="lobby")client.ready(false);},
     // Another NPC (the special dungeon's world boss) sets the party's trip for the
     // leader. Readiness resets, as with the map picker; the party window opens.
     setTrip(trip,text="已更新隊伍目標，請所有隊員重新準備。"){
-      if(!client||!room||room.phase!=="lobby"||room.leader!==client.me||connection!=="online"||busy||starting||destroyed)return false;
-      if(!client.setTrip(trip))return false;
-      error="";notice=text;opened=true;render();return true;
+      if(!propose(trip,text))return false;
+      opened=true;render();return true;
     },
-    destroy(){destroyed=true;stopCounting?.();changed();window.removeEventListener("hashchange",receiveInvitation);button.remove();actions.classList.remove("has-party");headingObserver?.disconnect();window.removeEventListener("resize",placeActions);actions.style.removeProperty("--town-heading-bottom");if(!starting)client?.close();},
+    destroy(){destroyed=true;clearProposal();stopCounting?.();changed();window.removeEventListener("hashchange",receiveInvitation);button.remove();actions.classList.remove("has-party");headingObserver?.disconnect();window.removeEventListener("resize",placeActions);actions.style.removeProperty("--town-heading-bottom");if(!starting)client?.close();},
   });
 }
