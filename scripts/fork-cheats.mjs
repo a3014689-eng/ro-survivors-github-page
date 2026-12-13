@@ -10,6 +10,10 @@ export const FORK_CHEATS={
   statPoints:99999,
   // Talent (skill) points for the character's current job, whatever its Job level.
   talentPoints:500,
+  // Extra run speeds offered next to x1/x2/x3 in the stage difficulty dialog.
+  runSpeeds:[1,2,3,4,5],
+  // Level-up cards, chests and Deity are picked automatically from the start of every run.
+  autoPicks:true,
 };
 
 const TWEAKS=[
@@ -24,6 +28,16 @@ const TWEAKS=[
     // function X(job,jobLevel,branch=job){return branch===job?jobLevel:...
     pattern:/function ([\w$]+)\(([\w$]),([\w$]),([\w$])=\2\)\{return \4===\2\?\3:/g,
     replace:(_,name,job,level,branch)=>`function ${name}(${job},${level},${branch}=${job}){return ${branch}===${job}?${FORK_CHEATS.talentPoints}:`,
+  },
+  {
+    name:"run speeds",
+    pattern:/const ([\w$]+)=\[1,2,3\];(\s*const stageEnemyDefinitions)/g,
+    replace:(_,name,rest)=>`const ${name}=${JSON.stringify(FORK_CHEATS.runSpeeds)};${rest}`,
+  },
+  {
+    name:"auto picks",
+    pattern:/([\w$]+)\(this,"(autoPick|autoPicks|autoChest|autoDeity)",!1\)/g,
+    replace:(match,fn,key)=>FORK_CHEATS.autoPicks?`${fn}(this,"${key}",!0)`:match,
   },
 ];
 
