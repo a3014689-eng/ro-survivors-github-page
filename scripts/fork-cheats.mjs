@@ -1,0 +1,50 @@
+// Fork-only tweaks applied to the staged copy of the game at deploy time.
+// The repository's game files stay untouched, so syncing from upstream does
+// not conflict with these changes. Each tweak is skipped (with a warning) if
+// a new upstream build no longer contains the code it looks for.
+import {readdirSync,readFileSync,writeFileSync} from "node:fs";
+import {join} from "node:path";
+
+export const FORK_CHEATS={
+  // Total stat points a character has, whatever its Base level (enough for every stat at 99).
+  statPoints:99999,
+  // Talent (skill) points for the character's current job, whatever its Job level.
+  talentPoints:500,
+};
+
+const TWEAKS=[
+  {
+    name:"stat points",
+    // function X(level){let p=START;for(let i=1;i<level;i++)p+=Math.floor(i/5)+3;return p}
+    pattern:/function ([\w$]+)\(([\w$])\)\{let ([\w$])=[\w$.]+;for\(let ([\w$])=1;\4<\2;\4\+\+\)\3\+=Math\.floor\(\4\/5\)\+3;return \3\}/g,
+    replace:(_,name,arg)=>`function ${name}(${arg}){return ${FORK_CHEATS.statPoints}}`,
+  },
+  {
+    name:"talent points",
+    // function X(job,jobLevel,branch=job){return branch===job?jobLevel:...
+    pattern:/function ([\w$]+)\(([\w$]),([\w$]),([\w$])=\2\)\{return \4===\2\?\3:/g,
+    replace:(_,name,job,level,branch)=>`function ${name}(${job},${level},${branch}=${job}){return ${branch}===${job}?${FORK_CHEATS.talentPoints}:`,
+  },
+];
+
+export function applyForkCheats(gameRoot){
+  const build=join(gameRoot,"build");
+  const counts=Object.fromEntries(TWEAKS.map(tweak=>[tweak.name,0]));
+  let files;
+  try{files=readdirSync(build).filter(file=>file.endsWith(".js"));}
+  catch{console.warn("Fork cheats: no build folder, skipped.");return counts;}
+  for(const file of files){
+    const path=join(build,file);
+    let text=readFileSync(path,"utf8");
+    let changed=false;
+    for(const tweak of TWEAKS){
+      text=text.replace(tweak.pattern,(...match)=>{counts[tweak.name]++;changed=true;return tweak.replace(...match);});
+    }
+    if(changed)writeFileSync(path,text);
+  }
+  for(const [name,count] of Object.entries(counts)){
+    if(count)console.log(`Fork cheats: ${name} applied (${count}).`);
+    else console.warn(`Fork cheats: ${name} not found in this build, skipped.`);
+  }
+  return counts;
+}
