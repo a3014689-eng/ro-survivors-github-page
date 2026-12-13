@@ -20,6 +20,8 @@ export const FORK_CHEATS={
   allSkillPaths:true,
   // Every character can enter the Endless Tower, including jobs without a 2nd job (gunslinger, ninja).
   towerForAll:true,
+  // Endless Tower speed button: these speeds, on every floor (normally x2/x4 and only on floors already cleared).
+  towerSpeeds:[1,2,3,4,5],
 };
 
 const TWEAKS=[
@@ -74,6 +76,17 @@ const TWEAKS=[
     // function canEnterTower(character){return!!character.promotion}  (placed right before the tower % formatter)
     pattern:/function ([\w$]+)\(([\w$])\)\{return!!\2\.promotion\}(const [\w$]+=[\w$]+=>`\$\{Math\.round)/g,
     replace:(match,name,a,rest)=>FORK_CHEATS.towerForAll?`function ${name}(${a}){return!0}${rest}`:match,
+  },
+  {
+    name:"tower speeds",
+    pattern:/=\[1,2,4\],([\w$]+)="ro-survivors:tower-speed"/g,
+    replace:(_,key)=>`=${JSON.stringify(FORK_CHEATS.towerSpeeds)},${key}="ro-survivors:tower-speed"`,
+  },
+  {
+    name:"tower speed on every floor",
+    // limit=best>0&&run.wave.n<=best?best:0  -> no floor limit
+    pattern:/([\w$]+)=([\w$])>0&&([\w$])\.wave\.n<=\2\?\2:0/g,
+    replace:match=>FORK_CHEATS.towerSpeeds?match.replace(/=.*/,"=1e9"):match,
   },
 ];
 
