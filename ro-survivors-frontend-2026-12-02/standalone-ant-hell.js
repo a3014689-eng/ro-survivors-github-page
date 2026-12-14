@@ -1,15 +1,58 @@
 // Ant Hell: Maya's floor (anthell02), the first world boss. Phase one of the
 // world boss is "Ant Nest Practice" (巢穴練習), a local run from the special
 // dungeon NPC: same map, same queen and her three phases, driven by her own HP
-// instead of a server-wide pool. It is not part of the expedition list and gives
-// normal EXP only: no gear, cards or world boss rewards.
+// instead of a server-wide pool. Practice awards normal EXP and a chance at
+// Maya's pet egg, with no gear, cards or world boss rewards.
 // Design: docs/world-boss-design.md.
+
+import { WORLD_BOSS_RUN_SECS } from "./standalone-world-boss-protocol.js";
 
 export const ANT_NEST_STAGE = "ant_nest";
 
 // The enraged queen of the last phase uses the client's darker Illusion Maya
 // (ill_maya). Naming it in Maya's definition also makes the stage preload it.
 export const MAYA_ENRAGED_SPRITE = "maya_enraged";
+
+// Only practice rolls the ordinary pet chance. A world hunt has a separate
+// participation reward after both the shared pool and the local queen fall.
+export const MAYA_PET = Object.freeze({
+  // Maya's 165 px frames at 60% match the 99 px Evil Snake Lord companion.
+  scale: .60,
+  extraGap: 32, // Keep her abdomen clear of the player while standing beside them.
+  canDrop(game, queen) {
+    return game.localStageLoot && game.stageId === ANT_NEST_STAGE && !game.coop
+      && !queen.wbInit && game.difficulty?.world !== 1 && queen.def.boss === "mvp";
+  },
+  practiceHint(text) {
+    return text(
+      "Derrota a Maya en la Práctica del nido para obtener su huevo (1 % de probabilidad base).",
+      "Defeat Maya in Ant Nest Practice for a 1% base chance to find her pet egg.",
+      "在「巢穴練習」擊敗蟻后，有 1% 基礎機率掉落蟻后寵物蛋。",
+      "Derrote Maya no Treino do Ninho para ter 1% de chance base de obter o ovo dela.",
+      "「巣の練習」でマヤーを倒すと、基本確率1%でマヤーの卵をドロップします。"
+    );
+  },
+  worldHint(text) {
+    return text(
+      "La victoria global otorga el huevo de Maya al final de la partida. Si ya tienes a Maya, recibirás una pieza de equipo de nivel 4.",
+      "World hunt: when the shared HP reaches zero, Maya falls and you earn her pet egg at settlement. If you already own Maya, you get one piece of tier 4 gear.",
+      "世界王參與獎：全服血量歸零時，蟻后會自動倒下，結算時獲得蟻后寵物蛋。已持有蟻后者改得一件第 4 階裝備。",
+      "A vitória global concede o ovo de Maya ao final da partida. Se já tiver Maya, receberá um equipamento de nível 4.",
+      "ワールドボス参加報酬：全体HPがゼロになるとマヤーが倒れ、リザルトでペットの卵を獲得。すでに所持している場合は代わりにティア4の装備を1個獲得。"
+    );
+  },
+  hint(text) {
+    return MAYA_PET.practiceHint(text) + " " + MAYA_PET.worldHint(text);
+  },
+  lines(text) {
+    return {
+      start: [text("¡Sígueme y no pises los huevos!", "Follow me. Mind the eggs!", "跟緊本后，別踩到蛋！", "Siga-me. Cuidado com os ovos!", "ついておいで。卵を踏まぬように！")],
+      hurt: [text("¡Detrás de mí, rápido!", "Quick, behind me!", "快躲到本后身後！", "Depressa, fique atrás de mim!", "早くわらわの後ろへ！")],
+      streak: [text("¡Te nombro capitán de mi guardia!", "I name you captain of my guard!", "本后封你為兵蟻隊長！", "Você vai comandar minha guarda!", "そなたを兵隊アリの隊長に任ずる！")],
+      death: [text("Volvamos al nido. Mañana lucharemos.", "Back to the nest. We fight tomorrow.", "回巢吧，明天再戰。", "De volta ao ninho. Amanhã lutaremos.", "巣に戻ろう。明日また戦うのじゃ。")],
+    };
+  },
+});
 
 // Ant Hell residents, a Lv 44–50 band between Orc Village and Labyrinth Forest.
 // Monster strength still comes from the stage's own scaling.
@@ -73,14 +116,49 @@ export const ANT_NEST_SCRIPT = {
 // The player starts in the middle of the map, the large chamber whose south edge
 // is the map centre (collision cells; the centre itself is the mouth of a narrow
 // passage), and she emerges in the same chamber.
+const MAYA_WARMUP_SECS = 30;
 export const ANT_NEST_WORLD_WAVES = Object.freeze([
-  { from: 0, to: 30, pool: ["andre", "piere", "deniro"], perSecond: 5, maxAlive: 90 },
-  { from: 30, to: 1e9, pool: ["andre", "piere", "deniro", "giearth", "vitata", "soldier_andre"], perSecond: 2.5, maxAlive: 60 },
+  { from: 0, to: MAYA_WARMUP_SECS, pool: ["andre", "piere", "deniro"], perSecond: 5, maxAlive: 90 },
+  { from: MAYA_WARMUP_SECS, to: 1e9, pool: ["andre", "piere", "deniro", "giearth", "vitata", "soldier_andre"], perSecond: 2.5, maxAlive: 60 },
 ].map(wave => Object.freeze({ ...wave, pool: Object.freeze(wave.pool) })));
 export const ANT_NEST_WORLD_LAYOUT = Object.freeze({
-  start: Object.freeze([150, 136]), mvpAt: Object.freeze([162, 135]), bosses: Object.freeze([{ t: 30, id: "maya" }]),
+  runLength: MAYA_WARMUP_SECS + WORLD_BOSS_RUN_SECS,
+  start: Object.freeze([150, 136]), mvpAt: Object.freeze([162, 135]), bosses: Object.freeze([{ t: MAYA_WARMUP_SECS, id: "maya" }]),
   waves: ANT_NEST_WORLD_WAVES, mobHp: .35, fullStart: true, keepWaves: true, eliteEvery: 15, worldRun: true,
 });
+
+// Every burrow drops a chest for the run, and one item from this
+// table, by weight, with WORLD_BOSS_BURROW_LOOT_CHANCE. There is no sure drop.
+// Tiara and Safety Ring are the queen's original drops (no monster dropped either
+// before); Crown comes from other royal MVPs. Tiara keeps its fixed bonuses; Crown
+// (★ INT and Haste) and Safety Ring (★ Armor and damage taken) grow with the tier.
+// This table is also used for the participation prize. The card is last-hit only.
+export const MAYA_WORLD_LOOT = Object.freeze([
+  Object.freeze({ id: 2234, weight: 4 }), // Tiara
+  Object.freeze({ id: 2235, weight: 3 }), // Crown
+  Object.freeze({ id: 2615, weight: 3 }), // Safety Ring
+]);
+export const WORLD_BOSS_BURROW_LOOT_CHANCE = .1;
+// Her world loot is top-tier gear whatever stage tier the nest has (it is not on
+// the stage list, so it would count as tier 1, item level 10): tier 4 at the level
+// of the T4 stage (Geffen Dungeon, Lv 56–60). Only burrow and participation
+// gear use the usual tier 3+ MVP quality roll.
+export const MAYA_WORLD_LOOT_TIER = 4;
+export const MAYA_WORLD_LOOT_LEVEL = 60;
+export const MAYA_LAST_HIT_QUALITY = 5; // Relic
+
+// The item one burrow drops, or null.
+export function mayaBurrowItem(chance = WORLD_BOSS_BURROW_LOOT_CHANCE, random = Math.random) {
+  if (!(random() < chance)) return null;
+  return mayaWorldGear(random);
+}
+
+export function mayaWorldGear(random = Math.random) {
+  const total = MAYA_WORLD_LOOT.reduce((sum, item) => sum + item.weight, 0);
+  let roll = random() * total;
+  for (const item of MAYA_WORLD_LOOT) if ((roll -= item.weight) < 0) return item.id;
+  return MAYA_WORLD_LOOT.at(-1).id;
+}
 
 // The queen's phases, by the share of HP she has left. In the world boss they
 // will follow the server-wide pool; in practice they follow her own HP.

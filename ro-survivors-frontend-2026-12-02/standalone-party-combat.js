@@ -16,6 +16,17 @@ export function partyBossTimers(row) {
   return {tierFury:furyLeft >= 0, furyLeft, frenzyCooldownLeft, frenzyLeft, meleeCooldown};
 }
 
+// A 2x client can land a large hit before the host has seen it. An older
+// HP snapshot must not undo that hit and look like a burrow. A real refill
+// raises the host's own bar or arrives while Maya is hidden underground.
+export function mayaReplicaHp(enemy, hp, hidden) {
+  const previous = enemy.wbHostHp ?? enemy.maxHp;
+  enemy.wbHostHp = hp;
+  if (hp > enemy.hp + enemy.maxHp * .1 && (hidden || hp > previous))
+    return hp;
+  return Math.min(enemy.hp, hp);
+}
+
 // Preserve locally dealt damage when a host snapshot arrives before sendHits.
 // The original netHp baseline is otherwise overwritten by netUpdate.
 export function capturePendingPartyDamage(enemy) {

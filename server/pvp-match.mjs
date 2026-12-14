@@ -1,4 +1,4 @@
-import {PVP_SECONDS,PVP_DELAY_MS,PVP_ELIMINATION_DELAY_MS,validPvpMonster,doubledPvpMonster,pvpWinner} from "../ro-survivors-frontend-2026-12-02/standalone-pvp-protocol.js";
+import {PVP_SECONDS,PVP_DELAY_MS,PVP_ELIMINATION_DELAY_MS,validPvpMonster,forwardedPvpMonster,pvpWinner} from "../ro-survivors-frontend-2026-12-02/standalone-pvp-protocol.js";
 
 // Captains own combat. This service owns the clock, delivery journal and final score.
 export function createPvpMatch(room,{now,send,broadcast,live}) {
@@ -68,7 +68,7 @@ export function createPvpMatch(room,{now,send,broadcast,live}) {
       for(const k of packet.kills){
         if(t.seen.has(k.nid))continue;
         t.seen.add(k.nid);t.lastNid=Math.max(t.lastNid,k.nid);t.kills++;
-        accepted.push(doubledPvpMonster(k.monster));
+        accepted.push(forwardedPvpMonster(k.monster));
       }
       for(const peer of room.members.values())if(peer.team===member.team)send(peer,{t:"pvpKillsAck",ids:packet.kills.map(k=>k.nid)});
       if(accepted.length){const target=teams[1-member.team];target.waves.push({id:target.nextWave++,dueAt:now()+PVP_DELAY_MS,monsters:accepted});publish();}

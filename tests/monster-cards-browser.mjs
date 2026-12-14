@@ -60,6 +60,7 @@ export async function verifyCardScores(page) {
       geffen: [[4113, 2503, "garment"], [4122, 2255, "head_top"], [4127, 2255, "head_top"],
         [4166, 2303, "armor"], [4204, 2404, "shoes"], [4142, 1105, "weapon"]]
         .map(([id, item, slot]) => equipped("knight", item, slot, id)),
+      maya: equipped("knight", 2104, "shield", 4146),
       meteor: equipped("knight", 2404, "shoes", 4168),
       bleed: [1, 80].map(vit => equipped("knight", 2303, "armor", 4301, vit)),
       abyss: equipped("knight", 1105, "weapon", 4140),
@@ -80,6 +81,7 @@ export async function verifyCardScores(page) {
   }
   assert.equal(result.geffen[4].score, 11, "Mini Demon applies to every race");
   assert.equal(result.split, 14);
+  assert.equal(result.maya.total - result.maya.base, result.maya.score);
   assert.equal(result.meteor.score, 35);
   assert.equal(result.meteor.total - result.meteor.base, result.meteor.score);
   for (const row of result.bleed) {

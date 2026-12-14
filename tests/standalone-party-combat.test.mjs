@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {capturePendingPartyDamage,takePendingPartyDamage,createSharedPartyLoot,partySpawnExtras,partyBossTimers} from "../ro-survivors-frontend-2026-12-02/standalone-party-combat.js";
+import {mayaReplicaHp,capturePendingPartyDamage,takePendingPartyDamage,createSharedPartyLoot,partySpawnExtras,partyBossTimers} from "../ro-survivors-frontend-2026-12-02/standalone-party-combat.js";
 import {restoreBossFury,bossAttackRate} from "../ro-survivors-frontend-2026-12-02/standalone-boss-fury.js";
 import {validateBattleData} from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
 
@@ -56,4 +56,16 @@ test("multiple local hits survive intervening host damage and a local kill",()=>
   capturePendingPartyDamage(enemy);
   assert.equal(takePendingPartyDamage(enemy),75);
   assert.equal(takePendingPartyDamage(enemy),0);
+});
+
+test("a delayed Maya snapshot at double speed cannot imitate a burrow after a large local hit",()=>{
+  const enemy={maxHp:1000,hp:700,netHp:700};
+  enemy.hp-=200;
+  capturePendingPartyDamage(enemy);
+  enemy.hp=mayaReplicaHp(enemy,700,false);
+  assert.equal(enemy.hp,500);
+  assert.equal(takePendingPartyDamage(enemy),200);
+  assert.equal(mayaReplicaHp(enemy,500,false),500);
+  assert.equal(mayaReplicaHp(enemy,1000,true),1000);
+  assert.equal(mayaReplicaHp({hp:100,maxHp:1000,wbHostHp:200},1000,false),1000);
 });

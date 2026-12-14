@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import {
   ANT_NEST_STAGE, ANT_NEST_SCRIPT, ANT_HELL_MONSTERS, ANT_HELL_WAVES, ANT_HELL_TRAITS, ANT_HELL_TEXT,
-  MAYA_PHASES, MAYA_EGGS, mayaPhase, mayaEggSpots, antNestBlock, antHellText,
+  MAYA_PHASES, MAYA_EGGS, mayaPhase, mayaEggSpots, antNestBlock, antHellText, mayaWorldGear, MAYA_WORLD_LOOT, WORLD_BOSS_BURROW_LOOT_CHANCE, mayaBurrowItem,
 } from "../ro-survivors-frontend-2026-12-02/standalone-ant-hell.js";
 
 const assets = new URL("../ro-survivors-frontend-2026-12-02/assets/", import.meta.url);
@@ -93,6 +93,25 @@ test("Maya and the ants use their own client sprites, preloaded with the stage",
   for (const wave of ANT_HELL_WAVES) for (const id of wave.pool) assert.ok(ANT_HELL_MONSTERS.some(m => m.id === id), id);
 });
 
+test("Maya's companion keeps the queen's native idle and walk cycles in its own small sheet", () => {
+  const pet = json(manifest.sprites.maya_pet), queen = json(manifest.sprites.maya);
+  assert.deepEqual(pet.actions, { idle: queen.actions.idle, walk: queen.actions.walk });
+  assert.deepEqual(pet.frames.map(frame => frame.slice(2)), queen.frames.slice(0, 48).map(frame => frame.slice(2)));
+  assert.equal(pet.image, "maya_pet.png");
+  assert.ok(read("sprites/" + pet.image).length < read("sprites/ant_hell/maya.png").length);
+  assert.equal(manifest.items[9149].name, "Maya Egg");
+  assert.ok(read(manifest.items[9149].icon).length);
+});
+
+test("Maya owners roll one available item with the world hunt's 4:3:3 weights", () => {
+  const rolls = [0, .39999, .4, .69999, .7, .99999].map(value => mayaWorldGear(() => value));
+  assert.deepEqual(rolls, [2234, 2234, 2235, 2235, 2615, 2615]);
+  for (const id of new Set(rolls)) {
+    assert.ok(read(manifest.items[id].icon).length);
+    assert.ok(data.includes(`ae(${id},`), `missing equippable item ${id}`);
+  }
+});
+
 test("Maya's phases follow her HP: eggs from 66%, fury from 33%", () => {
   assert.deepEqual({ ...MAYA_PHASES }, { eggs: .66, enraged: .33 });
   assert.equal(mayaPhase(100, 100), 1);
@@ -125,4 +144,20 @@ test("Ant Hell text exists in every game language", () => {
   assert.ok(keys.includes("Maya"));
   assert.equal(antHellText("es", "Maya"), undefined);
   assert.match(data, /o=antHellText\(sa\.lang,t\)\?\?\(sa\.lang==="zh-TW"&&Object\.hasOwn\(PYRAMID_NAMES_ZH,t\)/);
+});
+
+test("a burrow drops her world loot by chance, picked by weight", () => {
+  const seq = values => { let i = 0; return () => values[i++ % values.length]; };
+  // With the first roll passing, the second picks by weight (Tiara 4, Crown 3, Safety Ring 3).
+  assert.equal(mayaBurrowItem(1, seq([.99, 0])), 2234);
+  assert.equal(mayaBurrowItem(1, seq([.99, .5])), 2235);
+  assert.equal(mayaBurrowItem(1, seq([.99, .9])), 2615);
+  // Every burrow: a 10% chance, no sure drop.
+  assert.equal(WORLD_BOSS_BURROW_LOOT_CHANCE, .1);
+  assert.equal(mayaBurrowItem(WORLD_BOSS_BURROW_LOOT_CHANCE, seq([.1, 0])), null);
+  assert.equal(mayaBurrowItem(WORLD_BOSS_BURROW_LOOT_CHANCE, seq([.09, 0])), 2234);
+  assert.deepEqual(MAYA_WORLD_LOOT.map(item => item.id), [2234, 2235, 2615]);
+  let drops = 0;
+  for (let i = 0; i < 2000; i++) drops += mayaBurrowItem(WORLD_BOSS_BURROW_LOOT_CHANCE) !== null;
+  assert.ok(drops > 120 && drops < 290, String(drops));
 });

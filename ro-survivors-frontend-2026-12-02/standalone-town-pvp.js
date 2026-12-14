@@ -24,7 +24,7 @@ export function createTownPvpChallenges({id,name,getNetwork,getParty,onChange=()
     return {room:p.id,mids:roster,peers:members.map(list=>list[0].id)};
   }
   const label=peerId=>peerId===id?name:getNetwork()?.peer(peerId)?.name??"已離線玩家";
-  function emit(){onChange(active?{phase:active.phase,incoming:active.phase==="incoming",size:active.c.size,teams:active.c.teams.map(t=>t.map(label)),canCancel:!["launching","starting"].includes(active.phase),expiresAt:active.deadline}:null);}
+  function emit(){onChange(active?{phase:active.phase,incoming:active.phase==="incoming",size:active.c.size,rules:active.c.rules??"character",teams:active.c.teams.map(t=>t.map(label)),canCancel:!["launching","starting"].includes(active.phase),expiresAt:active.deadline}:null);}
   function lock(value){getParty()?.lockChallenge(value);}
   const packet=(type,extra={})=>({type,inviteId:active.c.inviteId,...extra});
   async function send(to,data){try{const result=await getNetwork()?.sendParty(to,data);return result?.ok===true;}catch{return false;}}
@@ -40,7 +40,8 @@ export function createTownPvpChallenges({id,name,getNetwork,getParty,onChange=()
     if(message)notify(message);
   }
   function make(c,phase){active={c,phase,deadline:c.expiresAt,armed:new Set([id]),seated:new Set(),launch:new Set(),stage:null,pending:false,committed:false};lock(true);emit();return active;}
-  function eligibility(peerId,size){
+  function eligibility(peerId,size,rules="character"){
+    if(rules==="duel"&&!getNetwork()?.peer(peerId)?.pvpDuels)return "對方版本尚未支援決鬥，請對方更新遊戲。";
     if(destroyed||active)return "目前已有邀戰，請先完成或取消。";
     if(!getNetwork()?.online)return "南門連線中斷，請重新連線。";
     const group=ownGroup(size);
@@ -51,13 +52,13 @@ export function createTownPvpChallenges({id,name,getNetwork,getParty,onChange=()
     if(other.peers.some(p=>group.peers.includes(p)))return "不能邀請自己的隊伍對戰。";
     return null;
   }
-  async function request(peerId,size){
-    const blocked=eligibility(peerId,size);if(blocked){notify(blocked);return false;}
+  async function request(peerId,size,rules="character"){
+    const blocked=eligibility(peerId,size,rules);if(blocked){notify(blocked);return false;}
     if(now()-(cooldowns.get(peerId)??-Infinity)<10000){notify("已送過邀戰，請稍候再試。");return false;}
     const a=ownGroup(size),b=remoteGroup(getNetwork().peer(peerId),size);
     const names=[...a.peers,...b.peers].map(p=>label(p).toLocaleLowerCase());
     if(new Set(names).size!==names.length){notify("兩隊有同名角色，請先更換角色名稱後再邀戰。");return false;}
-    const c={type:"pvp-request",inviteId:makeId(),size,teams:[a.peers,b.peers],rooms:[a.room,b.room],mids:[a.mids,b.mids],expiresAt:now()+PVP_CHALLENGE_MS};
+    const c={type:"pvp-request",inviteId:makeId(),...rules==="duel"?{rules}:{},size,teams:[a.peers,b.peers],rooms:[a.room,b.room],mids:[a.mids,b.mids],expiresAt:now()+PVP_CHALLENGE_MS};
     const tx=make(c,"waiting");seen.add(c.inviteId);cooldowns.set(peerId,now());if(cooldowns.size>500)cooldowns.delete(cooldowns.keys().next().value);
     const results=await Promise.all([send(b.peers[0],c),...a.peers.slice(1).map(peer=>send(peer,{...c,type:"pvp-team"}))]);
     if(active===tx&&results.some(ok=>!ok))finish("邀戰未能送達，原隊伍仍保留。請稍後再試。");
@@ -77,7 +78,7 @@ export function createTownPvpChallenges({id,name,getNetwork,getParty,onChange=()
     if(!current(tx.c)){finish("隊伍已改變，邀戰取消。");return;}
     tx.pending=true;tx.phase="preparing";tx.deadline=now()+PVP_CHALLENGE_MS;emit();
     try{
-      const stage=await getParty().stageChallenge({code,teamSize:tx.c.size,
+      const stage=await getParty().stageChallenge({code,teamSize:tx.c.size,rules:tx.c.rules??"character",
         onRoom:()=>{if(active===tx)void progress(tx);},
         onStart:()=>{if(active===tx){tx.committed=true;active=null;emit();}},
         onError:()=>{if(active===tx)finish("對戰房準備失敗，原隊伍仍保留。請重新邀戰。");},
@@ -92,7 +93,7 @@ export function createTownPvpChallenges({id,name,getNetwork,getParty,onChange=()
     if(active!==tx||!tx.stage?.online)return;
     const room=tx.stage.room,mine=room.members.find(m=>m.mid===tx.stage.me);
     if(room.phase!=="lobby")return;
-    if(room.mode!=="pvp"||room.pvpRules!=="character"||room.teamSize!==tx.c.size||tx.stage.me!==tx.slot+1||mine?.team!==Math.floor(tx.slot/tx.c.size)||room.members.some(m=>m.mid<1||m.mid>tx.c.size*2||m.team!==Math.floor((m.mid-1)/tx.c.size))){finish("對戰房隊伍不符，邀戰取消，原隊伍仍保留。");return;}
+    if(room.mode!=="pvp"||room.pvpRules!==(tx.c.rules??"character")||room.teamSize!==tx.c.size||tx.stage.me!==tx.slot+1||mine?.team!==Math.floor(tx.slot/tx.c.size)||room.members.some(m=>m.mid<1||m.mid>tx.c.size*2||m.team!==Math.floor((m.mid-1)/tx.c.size))){finish("對戰房隊伍不符，邀戰取消，原隊伍仍保留。");return;}
     if(!mine.ready){tx.stage.ready(true);return;}
     if(!tx.reported){
       tx.reported=true;

@@ -1,13 +1,15 @@
-import {PVP_SECONDS,pvpMonster,applyPvpMonster,PVP_STATS,pvpRoomLimit,pvpFormat,pvpTeamSize,pvpRulesName,pvpCharacterBattle,PVP_FAIR_UI_ENABLED} from "./standalone-pvp-protocol.js";
+import {pvpBattleScript,pvpNaturalGrowth,pvpGemGrowth} from "./standalone-pvp-balance.js";
+import {PVP_SECONDS,pvpMonster,applyPvpMonster,PVP_STATS,pvpRoomLimit,pvpFormat,pvpTeamSize,pvpRulesName,pvpCharacterBattle,PVP_FAIR_UI_ENABLED,PVP_MAP_NAME} from "./standalone-pvp-protocol.js";
 
-export function mountPvpBattle({game,coop,client,room,jobName,onFinish,onAbort,onStarted=()=>{},onConfigure=()=>{}}) {
+export function mountPvpBattle({game,coop,client,room,jobName,onFinish,onAbort,onStarted=()=>{},onConfigure=()=>{},openingCurve}) {
+  const originalScript=game.script;
   const team=room.members.find(m=>m.mid===client.me).team;
   const roster=room.members;
   let snapshot=null,receivedAt=performance.now(),finished=false,destroyed=false,lastState=0,lastKills=0;
   const outbox=new Map(),applied=new Set(),pending=new Map(),receivedSpawns=new Map();
   const panel=document.createElement("section");panel.id="pvp-scoreboard";panel.className="ro-window";panel.setAttribute("aria-label","PVP 比賽狀態");
   const heading=document.createElement("b"),score=document.createElement("p"),enemies=document.createElement("div"),status=document.createElement("p");
-  heading.textContent=`${pvpFormat(room)} ${pvpRulesName(room)} · 等待 ${pvpRoomLimit(room)} 人載入`;score.textContent="10:00 · 比生還人數，再比擊殺";
+  heading.textContent=`${pvpFormat(room)} ${pvpRulesName(room)} · ${PVP_MAP_NAME} · 等待 ${pvpRoomLimit(room)} 人載入`;score.textContent="10:00 · 比生還人數，再比擊殺";
   status.className="pvp-status";status.setAttribute("role","status");
   const configure=document.createElement("button");configure.type="button";configure.className="ro-btn small";configure.dataset.pvpConfigure="";configure.textContent=pvpCharacterBattle(room)?"查看出戰配置":"PVP 開場配置";configure.onclick=()=>{game.releaseKeys();onConfigure();};
   configure.hidden=!PVP_FAIR_UI_ENABLED&&!pvpCharacterBattle(room);
@@ -19,7 +21,7 @@ export function mountPvpBattle({game,coop,client,room,jobName,onFinish,onAbort,o
   });
   game.pvp={team,remaining:()=>PVP_SECONDS-elapsed(),destroy};
   // Remove expedition endings and bosses; the match clock is the only ending.
-  game.script={...game.script,bosses:[],runLength:PVP_SECONDS,rare:undefined};game.mvpUntil=-1;
+  game.script=pvpBattleScript(game.script,openingCurve);game.mvpUntil=-1;
   const takeHost=game.takeHost.bind(game);
   game.takeHost=()=>{takeHost();game.bossArena=false;};
   game.nextBoss=0;game.rareId=null;game.rareAsk=null;game.nextHordeAt=1e9;
@@ -36,11 +38,13 @@ export function mountPvpBattle({game,coop,client,room,jobName,onFinish,onAbort,o
   let injecting=false;
   game.spawnEnemy=(...args)=>{
     const enemy=spawnEnemy(...args);
-    if(enemy&&!injecting){
-      const stats=pvpMonster(enemy),growth=1+elapsed()/120;
-      // Native HP growth is retained; the same time curve strengthens the other stats.
-      for(const key of PVP_STATS)if(key!=="hp")stats[key]*=growth;
-      applyPvpMonster(enemy,stats);
+    if(enemy){
+      enemy.gemMult*=pvpGemGrowth(originalScript,elapsed());
+      if(!injecting){
+        const stats=pvpMonster(enemy),growth=pvpNaturalGrowth(elapsed());
+        stats.hp*=growth.hp;stats.damage*=growth.damage;
+        applyPvpMonster(enemy,stats);
+      }
     }
     return enemy;
   };
@@ -59,12 +63,12 @@ export function mountPvpBattle({game,coop,client,room,jobName,onFinish,onAbort,o
     return result;
   };
   // Carry complete combat strength and delivery receipts into the team's replica.
-  // This also preserves doubled stats and wave idempotency after captain handoff.
+  // This also preserves original forwarding bases and receipts after captain handoff.
   const link=coop.link;
   coop.link={get online(){return link.online;},say:link.say,close:link.close,shareLoot:link.shareLoot,send(data){
     if(data.k==="mobs"){
       const byId=new Map(game.enemies.map(e=>[e.nid,e]));
-      data={...data,ps:data.n.map(row=>{const e=byId.get(row[0]);const s=pvpMonster(e);return [row[0],s.damage,s.speed,s.def,s.mdef,e.pvpExtra?1:0,e.pvpWave??0,e.pvpWaveIndex??0];}),pv:[...applied].slice(-1024),pk:[...outbox.values()].slice(0,256)};
+      data={...data,ps:data.n.map(row=>{const e=byId.get(row[0]);const s=pvpMonster(e);return [row[0],s.damage,s.speed,s.def,s.mdef,e.pvpExtra?1:0,e.pvpWave??0,e.pvpWaveIndex??0];}),pb:[...byId.values()].filter(e=>e.pvpBase).map(e=>[e.nid,...PVP_STATS.map(key=>e.pvpBase[key])]),pv:[...applied].slice(-1024),pk:[...outbox.values()].slice(0,256)};
     }
     return link.send(data);
   }};
@@ -73,6 +77,7 @@ export function mountPvpBattle({game,coop,client,room,jobName,onFinish,onAbort,o
     applyMobs(data);
     const byId=new Map(game.enemies.map(e=>[e.nid,e]));
     for(const [nid,damage,speed,def,mdef,extra,wave,index] of data.ps??[]){const e=byId.get(nid);if(e){const hp=e.hp;applyPvpMonster(e,{hp:e.maxHp,damage,speed,def,mdef});e.hp=hp;e.pvpExtra=extra===1;e.pvpWave=wave;e.pvpWaveIndex=index;if(e.pvpWave){if(!receivedSpawns.has(e.pvpWave))receivedSpawns.set(e.pvpWave,new Set());receivedSpawns.get(e.pvpWave).add(e.pvpWaveIndex);}}}
+    for(const [nid,...values]of data.pb??[]){const enemy=byId.get(nid);if(enemy)enemy.pvpBase=Object.fromEntries(PVP_STATS.map((key,index)=>[key,values[index]]));}
     for(const id of data.pv??[])applied.add(id);
     for(const kill of data.pk??[])outbox.set(kill.nid,kill);
   };
@@ -93,11 +98,11 @@ export function mountPvpBattle({game,coop,client,room,jobName,onFinish,onAbort,o
     if(!snapshot)return;
     configure.textContent=pvpCharacterBattle(room)?"查看出戰配置":coop.started?"設定下場 PVP":"PVP 開場配置";
     const left=Math.ceil(PVP_SECONDS-elapsed());
-    heading.textContent=`${pvpFormat(room)} ${pvpRulesName(room)} · ${Math.floor(left/60)}:${String(left%60).padStart(2,"0")}`;
+    heading.textContent=`${pvpFormat(room)} ${pvpRulesName(room)} · ${PVP_MAP_NAME} · ${Math.floor(left/60)}:${String(left%60).padStart(2,"0")}`;
     const mine=snapshot.teams[team],other=snapshot.teams[1-team];
     score.textContent=`我方 ${mine.survivors} 人 / ${mine.kills} 殺 · 對手 ${other.survivors} 人 / ${other.kills} 殺`;
     for(const row of rows){const p=other.players.find(p=>p.mid===row.mid);row.health.max=p.mhp;row.health.value=p.hp;row.value.textContent=!p.online?"連線中斷":p.down?"已陣亡":`${Math.ceil(p.hp)} / ${Math.ceil(p.mhp)}`;}
-    if(!game.player.dead){const count=mine.waves.reduce((sum,w)=>sum+w.count,0);status.textContent=count?`對手送來 ${count} 隻強化怪 · 三秒後抵達`:"擊殺的怪三秒後以兩倍強度送給對手";}
+    if(!game.player.dead){const count=mine.waves.reduce((sum,w)=>sum+w.count,0);status.textContent=count?`對手送來 ${count} 隻強化怪 · 三秒後抵達`:"送怪三秒後抵達：血量 +25%、攻擊 +10%，不重複疊加";}
   }
   function receive(message){
     if(destroyed)return;

@@ -38,7 +38,7 @@ function extendedScore(ext, weights, skills) {
   const {
     orcArcherChance = 0, orcDamage = 0, neutralResist = 0, demonResist = 0,
     physicalBossDamage = 0, meleeReflect = 0, hunterFlyChance = 0,
-    killerMantisChance = 0, darkLordMeteorChance = 0,
+    killerMantisChance = 0, darkLordMeteorChance = 0, mayaCounter = 0,
     basicAttackSpeed = 0, killExpBonus = 0, extraDamageTaken = 0, nightmareCurseChance = 0,
     silenceResist = 0, nightmareSlowResist = 0,
   } = ext;
@@ -63,6 +63,8 @@ function extendedScore(ext, weights, skills) {
   return limited * LIMITED_TARGET_SHARE + killExpScore + curse
     + physicalBossDamage * weights.bossEliteMult
     + meleeReflect * weights.endureReflect
+    // Maya negates the whole hit and counters for ten attack units.
+    + mayaCounter * (weights.damageReduction + weights.damageMult * Math.log2(1 + 10))
     + hunterFlyChance * HIT_DRAIN_FRACTION * weights.lifesteal
     + killerMantisChance * weights.dotDmg * Math.log2(1 + bleed)
     + triggered;

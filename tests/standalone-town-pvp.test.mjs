@@ -20,12 +20,12 @@ async function fixture(t,size=2){
    if(index===failSeat)throw Error('simulated capacity');
    if(index===heldSeat)await gate;
    let candidate;
-   candidate=await openParty({serverUrl:base,profile,code:options.code,mode:'pvp',pvpRules:'character',teamSize:options.teamSize,WebSocketImpl:LocalSocket,storage:null,onRoom:options.onRoom,onStatus:options.onRoom,onError:options.onError,onStart:room=>{options.onStart(room);p.started=true;p.old?.close();p.current=candidate;}});
+   candidate=await openParty({serverUrl:base,profile,code:options.code,mode:'pvp',pvpRules:options.rules??'character',teamSize:options.teamSize,WebSocketImpl:LocalSocket,storage:null,onRoom:options.onRoom,onStatus:options.onRoom,onError:options.onError,onStart:room=>{options.onStart(room);p.started=true;p.old?.close();p.current=candidate;}});
    clients.push(candidate);return candidate;
   }};
  }
  if(size===2)await until(()=>people.every(p=>p.current.room.members.length===2&&p.current.room.members.every(m=>m.online)));
- const peer=p=>({id:p.id,name:p.name,pvpChallenges:true,pvpBusy:p.control?.busy??false,pvpParty:challengeParty(p.current?.room,p.current?.me)});
+ const peer=p=>({id:p.id,name:p.name,pvpChallenges:true,pvpDuels:true,pvpBusy:p.control?.busy??false,pvpParty:challengeParty(p.current?.room,p.current?.me)});
  for(const p of people){
   const network={online:true,peer:id=>{const found=people.find(p=>p.id===id);return found?peer(found):null;},peers:()=>people.filter(other=>other!==p).map(peer),async sendParty(to,data){
    assert.ok(validPvpChallenge(data));packets.push({from:p.id,to,data});const target=people.find(p=>p.id===to);if(!target)return {ok:false};queueMicrotask(()=>{Promise.resolve(target.control.receive({id:p.id,name:p.name,data})).catch(e=>errors.push(e));});return {ok:true};
@@ -84,3 +84,5 @@ test('accepting near expiry gives both followers time to prepare their seats',as
  assert.ok(f.people.every(p=>p.control.busy),'followers must not expire after their captain accepted');
  release();await until(()=>f.people.every(p=>p.started));assert.deepEqual(f.errors,[]);
 });
+
+ test('a named direct duel keeps its rule through encrypted invitation and room admission',async t=>{const f=await fixture(t,1),[a,b]=f.people;assert.equal(await a.control.request(b.id,1,'duel'),true);await until(()=>b.events.at(-1)?.incoming);assert.equal(b.events.at(-1).rules,'duel');await b.control.accept();await until(()=>f.people.every(p=>p.started));assert.equal(a.current.room.pvpRules,'duel');assert.equal(a.current.room.teamSize,1);assert.deepEqual(f.errors,[]);});

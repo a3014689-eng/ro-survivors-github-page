@@ -379,6 +379,28 @@ body.pad-nav #sd-close { display: none; }
 #wb-result { margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--ro-line, #d3dbef); border-radius: 10px; background: var(--ro-panel-2, #eaeff9); text-align: left; }
 #wb-result h3 { margin: 0 0 4px; font-size: var(--fs-lg, 14px); }
 #wb-result .wb-why { margin: 0 0 6px; color: var(--ro-muted, #6c7896); }
+#wb-result .wb-rewards { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 9px; }
+#wb-result .wb-reward {
+  display: flex; flex: 1 1 132px; align-items: center; gap: 8px; min-width: 0;
+  padding: 6px 9px; border: 1px solid #9eb9d2; border-radius: 6px; background: #f6fbff; color: #213e5c;
+}
+#wb-result .wb-reward img { width: 32px; height: 40px; object-fit: contain; image-rendering: pixelated; }
+#wb-result .wb-reward small, #wb-result .wb-reward strong { display: block; line-height: 1.35; }
+#wb-result .wb-reward small { font-weight: 600; font-size: 11px; }
+#wb-result .wb-reward strong { font-size: 14px; overflow-wrap: anywhere; }
+#wb-result .wb-card-prize {
+  position: relative; isolation: isolate; overflow: hidden; border-color: #d9a039; color: #fff2b8;
+  background: linear-gradient(110deg, #402009, #713c11 75%, #54300d);
+  box-shadow: inset 0 0 9px #ffc54d55, 0 0 6px #e9aa424d;
+}
+#wb-result .wb-card-prize img { image-rendering: auto; filter: drop-shadow(0 0 4px #ffbd44); }
+#wb-result .wb-card-prize::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(115deg, transparent 35%, #ffedaa70, transparent 65%);
+  transform: translateX(-100%); animation: wb-shine 1.2s ease-out 2;
+}
+@keyframes wb-shine { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { #wb-result .wb-card-prize::after { animation: none; } }
 #wb-result .wb-result-grid { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: baseline; font-variant-numeric: tabular-nums; }
 #wb-result .wb-result-grid small { grid-column: 1 / -1; justify-self: end; color: var(--ro-muted, #6c7896); }
 #wb-result .wb-off { margin: 6px 0 0; color: #b3541e; }
