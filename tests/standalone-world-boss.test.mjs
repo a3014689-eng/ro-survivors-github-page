@@ -6,12 +6,12 @@ import { join } from "node:path";
 import { createWorldBoss } from "../server/world-boss.mjs";
 import { createPartyServer } from "../server/party-server.mjs";
 import {
-  WORLD_BOSS_MAX_POINTS_PER_SEC, WORLD_BOSS_MIN_POOL, WORLD_BOSS_POOL_SCALE, WORLD_BOSS_RESERVE, WORLD_BOSS_RUN_SECS, WORLD_BOSS_PACE, WORLD_BOSS_FEED_KEEP, WORLD_BOSS_FEED_SHOWN, WORLD_BOSS_PLAYER_SHARE, WORLD_BOSS_OVERFLOW_RATE, worldBossWindow, worldBossLastHitItem,
-  worldBossPhase, worldBossPoints, worldBossPoolTake, nextWorldBossPool, validWorldBossRequest,
+  WORLD_BOSS_MAX_POINTS_PER_SEC, WORLD_BOSS_MIN_POOL, WORLD_BOSS_POOL_SCALE, WORLD_BOSS_RESERVE, WORLD_BOSS_RUN_SECS, WORLD_BOSS_PACE, WORLD_BOSS_FEED_KEEP, WORLD_BOSS_FEED_SHOWN, worldBossWindow, worldBossLastHitItem,
+  worldBossPhase, worldBossPoints, nextWorldBossPool, validWorldBossRequest,
 } from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-protocol.js";
 import {
   createWorldBossRun, worldBossPlayerId, worldBossPanelHtml, armWorldBossRun, disarmWorldBossRun, claimWorldBossRun,
-  worldBossFeedReader, worldBossFeedText, worldBossResultHtml,
+  worldBossFeedReader, worldBossFeedText, worldBossResultHtml, mayaRankReward, mayaPrizesHtml,
 } from "../ro-survivors-frontend-2026-12-02/standalone-world-boss.js";
 
 // 2026-12-11 12:00 Taiwan time is 04:00 UTC.
@@ -150,18 +150,45 @@ test("extra tabs add no speed: a newer run takes over and the older one stops co
   assert.equal(boss.view(KEY).me.points, WORLD_BOSS_RESERVE + 100);
 });
 
-test("beyond a tenth of the pool a player's points rank in full but take a quarter off the pool", () => {
-  assert.equal(worldBossPoolTake(100, 0, 1000, 1000), 100);
-  assert.equal(worldBossPoolTake(100, 50, 1000, 1000), 50 + 50 * WORLD_BOSS_OVERFLOW_RATE);
-  assert.equal(worldBossPoolTake(100, 200, 1000, 1000), 100 * WORLD_BOSS_OVERFLOW_RATE);
-  assert.equal(worldBossPoolTake(100, 0, 1000, 30), 30);
-  let at = NOON + 6e4;
+test("accepted points count in full across and beyond 10% while the rate limit still applies", () => {
+  let at = NOON;
   const boss = createWorldBoss({ now: () => at, firstPool: 5000 });
-  const result = boss.report(report(PID, "run-0001", 1, 800));
-  const ceiling = 5000 * WORLD_BOSS_PLAYER_SHARE;
-  assert.deepEqual(result, { accepted: 800, pooled: ceiling + (800 - ceiling) * WORLD_BOSS_OVERFLOW_RATE, reason: "ceiling" });
-  assert.deepEqual(boss.view(KEY).me, { points: 800, pooled: 575, rank: 1 });
-  assert.equal(boss.view().event.left, 5000 - 575);
+  assert.deepEqual(boss.report(report(PID, "run-0001", 1, 800)), { accepted: 800, pooled: 800, reason: "ok" });
+  assert.deepEqual(boss.report(report(PID, "run-0001", 2, 400)), { accepted: 200, pooled: 200, reason: "capped" });
+  at += 2000;
+  assert.deepEqual(boss.report(report(PID, "run-0001", 3, 400)), { accepted: 240, pooled: 240, reason: "capped" });
+  assert.deepEqual(boss.view(KEY).me, { points: 1240, pooled: 1240, rank: 1 });
+  assert.equal(boss.view().event.left, 3760);
+});
+
+test("a solo hunter can clear the default pool across three five-minute runs", () => {
+  let at = NOON;
+  const boss = createWorldBoss({ now: () => at });
+  // 100 points per real second, reported every two seconds. Allow ten seconds to re-enter.
+  for (let run = 1; run <= 3; run++) {
+    for (let seq = 1; seq <= 150; seq++) {
+      at += 2000;
+      boss.report(report(PID, `solo-run-${run}`, seq, 200));
+    }
+    assert.equal(boss.view().event.left, 90000 - run * 30000);
+    at += 10000;
+  }
+  assert.equal(boss.view().event.result, "defeated");
+  assert.equal(boss.view().event.players, 1);
+});
+
+test("a high contributor can land the last hit and only remaining HP is deducted", () => {
+  const boss = createWorldBoss({ now: () => NOON, firstPool: 1500, random: () => 0 });
+  boss.report(report(PID, "run-high", 1, 800, "甲"));
+  boss.report(report(OTHER, "run-other", 1, 550, "乙"));
+  const hit = report(PID, "run-high", 2, 200, "甲");
+  assert.deepEqual(boss.report(hit), { accepted: 200, pooled: 150, reason: "ok", lastHitReward: 4146 });
+  assert.equal(boss.report(hit).reason, "duplicate");
+  assert.equal(boss.report(report(OTHER, "run-other", 2, 200, "乙")).reason, "closed");
+  const { event, me } = boss.view(KEY);
+  assert.equal(event.left, 0);
+  assert.equal(event.lastHit.name, "甲");
+  assert.deepEqual(me, { points: 1000, pooled: 950, rank: 1 });
 });
 
 test("emptying the pool defeats the queen for everyone and records the last hit", () => {
@@ -369,9 +396,10 @@ test("the event feed tells everyone who joined, who made her burrow, the phases,
   // A burrow needs at least the burrow bonus in accepted points.
   boss.report({ ...report(OTHER, "run-0002", 1, 50, "乙"), burrows: 2 });
   at += 10000;
-  boss.report({ ...report(OTHER, "run-0002", 2, 1200, "乙"), burrows: 1 });
+  boss.report({ ...report(OTHER, "run-0002", 2, 800, "乙"), burrows: 1 });
   const types = view => view.event.feed.map(entry => entry.type);
-  // 3000 → 2700 (乙's own 300 counts in full, the rest at a quarter): still phase one.
+  // Still in phase one until the next report.
+  assert.equal(boss.view().event.left, 2050);
   assert.deepEqual(types(boss.view()), ["join", "join", "burrow"]);
   const burrow = boss.view(KEY).event.feed.at(-1);
   assert.deepEqual({ name: burrow.name, count: burrow.count, mine: burrow.mine }, { name: "乙", count: 1, mine: false });
@@ -522,7 +550,7 @@ test("the service announces the coming event fifteen minutes ahead, its opening,
   assert.deepEqual(heard, ["soon", "open"]);
   // Joins and burrows stay in the feed; phases, the last tenth and the end are announced.
   for (let i = 0; i < 12 && !boss.view().event.result; i++)
-    boss.report({ key: `anon:player-${String(i).padStart(14, "0")}`, name: `P${i}`, job: "knight", run: `run-ann-${i}`, seq: 1, points: 1000, burrows: 1 });
+    boss.report({ key: `anon:player-${String(i).padStart(14, "0")}`, name: `P${i}`, job: "knight", run: `run-ann-${i}`, seq: 1, points: 300, burrows: 1 });
   assert.deepEqual(heard.slice(2), ["phase", "phase", "low", "defeated"]);
   stop();
   boss.tick(NOON + 2 * 36e5);
@@ -569,7 +597,8 @@ test("the battle service streams the world boss state and its notices to the sou
     assert.ok(await until(/event: state\ndata: \{[^\n]*"active":true/), text);
     // The stream's state is small: no ranking and no feed.
     assert.doesNotMatch(text, /"top"|"feed"/);
-    for (let i = 0; i < 6; i++) boss.report({ key: `anon:stream-${String(i).padStart(14, "0")}`, name: `S${i}`, job: "knight", run: `run-str-${i}`, seq: 1, points: 1000 });
+    for (let i = 0; i < 6; i++) boss.report({ key: `anon:stream-${String(i).padStart(14, "0")}`, name: `S${i}`, job: "knight", run: `run-str-${i}`, seq: 1, points: 450 });
+    assert.equal(boss.view().event.left, 300);
     assert.ok(await until(/"type":"low"/), text);
     assert.match(text, /event: notice\ndata: \{"type":"phase"[^\n]*"phase":2/);
     assert.doesNotMatch(text, /"type":"join"/);
@@ -607,6 +636,36 @@ test("the south gate ticker and chat lines read the stream", async () => {
     assert.equal(worldBossTickerText({ event: { result: "defeated", endedAt: at, lastHit } }, at, zh), expected);
   }
   assert.equal(worldBossNoticeText({ type: "defeated", name: "甲" }, zh), "全服已擊敗蟻后！ 最後一擊: 甲");
+});
+
+test("Maya awards one Relic gear item to each of the top five, without a card roll", () => {
+  const state = { event: { id: "hunt", result: "defeated" }, me: { rank: 1, points: 450 } };
+  const run = { joined: true, eventId: "hunt", ended: "defeated", state };
+  for (const rank of [1,2,3,4,5]) {
+    state.me.rank = rank;
+    assert.deepEqual(mayaRankReward(run, () => 0), { rank, id: 2234, quality: 5 });
+    assert.deepEqual(mayaRankReward(run, () => .99), { rank, id: 2615, quality: 5 });
+  }
+  const prize = mayaRankReward(run, () => .5);
+  assert.deepEqual(prize, { rank: 5, id: 2235, quality: 5 });
+  const zh = (es, en, zh) => zh;
+  assert.match(mayaPrizesHtml(zh), /貢獻獎.*前 5 名.*一件 T4 聖物裝備/);
+  const html = worldBossResultHtml({ ...run, rankReward: prize, earned: 450, sent: 450 }, zh);
+  assert.ok(html.includes("<small>貢獻獎</small><strong>王冠</strong>"));
+  assert.ok(html.includes("<span>目前名次</span><b>#5</b>"));
+});
+
+test("no rank prize for unfinished, replaced, ineligible or stale Maya settlements", () => {
+  const event = { id: "hunt", result: "defeated", top: [{ name: "same name", points: 1000 }] };
+  const state = { event, me: { rank: 1, points: 1000 } };
+  const run = { joined: true, eventId: "hunt", ended: "defeated", state };
+  const noRoll = () => assert.fail("ineligible settlements must not roll loot");
+  for (const change of [
+    { joined: false }, { replaced: true }, { ended: "time" }, { ended: "dead" }, { ended: "escaped" },
+    { eventId: "previous" }, { eventId: null }, { state: null }, { state: { event } },
+    ...[null, "escaped"].map(result => ({ state: { ...state, event: { ...event, result } } })),
+    ...[null, 0, -1, 1.5, "2", 6].map(rank => ({ state: { event, me: { rank } } })),
+  ]) assert.equal(mayaRankReward({ ...run, ...change }, noRoll), null);
 });
 
 test("the last hit has one card slot and three equal gear slots in ten", () => {

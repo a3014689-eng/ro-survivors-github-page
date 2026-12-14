@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync, renameSync } from "node:fs";
 import {
   WORLD_BOSS_FIRST_POOL, WORLD_BOSS_POOL_SCALE, WORLD_BOSS_MAX_POINTS_PER_SEC, WORLD_BOSS_RESERVE, WORLD_BOSS_DEFAULT_TIMES,
   WORLD_BOSS_DEFAULT_MINUTES, WORLD_BOSS_NOTICE_MINUTES, WORLD_BOSS_NOTICES, WORLD_BOSS_FEED_KEEP, WORLD_BOSS_FEED_SHOWN, WORLD_BOSS_LOW_SHARE, WORLD_BOSS_BURROW_BONUS,
-  worldBossShare, worldBossPhase, worldBossWindow, nextWorldBossPool, worldBossPoolTake, worldBossLastHitItem,
+  worldBossShare, worldBossPhase, worldBossWindow, nextWorldBossPool, worldBossLastHitItem,
 } from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-protocol.js";
 
 // The world boss: one shared pool of hunt points per scheduled event. Players
@@ -14,9 +14,7 @@ import {
 // the HTTP layer decides which key a request may use). Limits are per player, not
 // per run, so extra tabs do not add speed:
 // - a rate bucket of WORLD_BOSS_MAX_POINTS_PER_SEC with a WORLD_BOSS_RESERVE;
-// - one counting run at a time: a newer run takes over, the older one is "replaced";
-// - a soft ceiling: beyond WORLD_BOSS_PLAYER_SHARE of the pool, points still rank
-//   but take only WORLD_BOSS_OVERFLOW_RATE off the pool.
+// - one counting run at a time: a newer run takes over, the older one is "replaced".
 //
 // The event keeps a short feed of what happens in it: a player joins, someone
 // makes the queen burrow, the pool enters a new phase or runs low, the last hit,
@@ -172,7 +170,8 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
     player.tokens = Math.min(WORLD_BOSS_RESERVE, player.tokens + (at - player.refilledAt) / 1000 * WORLD_BOSS_MAX_POINTS_PER_SEC);
     player.refilledAt = at;
     const accepted = Math.max(0, Math.min(points, player.tokens));
-    const pooled = worldBossPoolTake(accepted, player.pooled, event.max, event.left);
+    // Every accepted point deals one damage. Only overkill counts toward rank alone.
+    const pooled = Math.min(accepted, event.left);
     const phase = worldBossPhase(worldBossShare(event.left, event.max));
     player.tokens -= accepted;
     run.points += accepted; player.points += accepted; player.pooled += pooled; event.left -= pooled;
@@ -190,7 +189,7 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
       if (next > phase) say("phase", at, player, { phase: next });
       if (!event.low && share <= WORLD_BOSS_LOW_SHARE) { event.low = true; say("low", at, player); }
     }
-    return { accepted, pooled, reason: accepted < points ? "capped" : pooled < accepted ? "ceiling" : "ok",
+    return { accepted, pooled, reason: accepted < points ? "capped" : "ok",
       ...event.lastHit ? { lastHitReward: event.lastHit.reward } : {} };
   }
 

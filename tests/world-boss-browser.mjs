@@ -17,10 +17,10 @@ import { createWorldBoss } from "../server/world-boss.mjs";
 const repo = fileURLToPath(new URL("../", import.meta.url));
 const results = new URL("../test-results/", import.meta.url);
 await mkdir(results, { recursive: true });
-// A small pool, so one player's points (soft ceiling included) reach phase two.
+// One full bar and the burrow bonus reach phase two without ending the hunt.
 // The service's clock can jump to the end of the event.
 let shift = Date.UTC(2026, 11, 11, 4, 5) - Date.now(), rewardRoll = .05;
-const boss = createWorldBoss({ times: "always", minutes: 60, firstPool: 900, random: () => rewardRoll, now: () => Date.now() + shift });
+const boss = createWorldBoss({ times: "always", minutes: 60, firstPool: 2400, random: () => rewardRoll, now: () => Date.now() + shift });
 const service = createPartyServer({ worldBoss: boss });
 const serviceUrl = await service.listen();
 const server = spawn("python3", ["serve_local.py", "--no-browser", "--port", "0", "--party-server", serviceUrl + "/"], { cwd: repo });
@@ -44,7 +44,7 @@ window.__wbTest={st,io,OI,II,_e,An,Xe,Bc,Pt,Ca,jt,Zt,dg,Lh,ig,vb,yg,
  run:(w,n)=>{for(let i=0;i<n;i++){w.state='playing';w.tick(.05);}},
  // Ticks without forcing the state, so a run that ended stays over.
  play:(w,n)=>{for(let i=0;i<n&&w.state!=='over';i++)w.tick(.05);},
- wbRun:()=>currentWorldBossRun(),armed:()=>worldBossRunArmed(),Nr,OT,cell:()=>dt/2,setSpeed:oW,speed:()=>qc,
+ wbRun:()=>currentWorldBossRun(),armed:()=>worldBossRunArmed(),worldBossPlayerId,saveMayaRewards,Nr,OT,cell:()=>dt/2,setSpeed:oW,speed:()=>qc,
  async armWorld(c){const endpoint=await worldBossServer(),pid=worldBossPlayerId(),job=c.promotion??c.job,
   view=await askWorldBoss(endpoint,{kind:'anon',id:pid,name:c.name,job});armWorldBossRun(createWorldBossRun({endpoint,pid,name:c.name,job,view}));},
  async battle(c){await Zi(c,undefined,{...An,bank:1},'ant_nest');const w=W;await w.world3d.whenReady();w.god=true;
@@ -154,11 +154,14 @@ try {
     const prizes = document.querySelector("#sd-detail .wb-prizes");
     if (prizes?.previousElementSibling?.textContent !== "獎品") throw Error("Missing Ant Hell rewards section");
     const items = [...prizes.querySelectorAll("[data-prize]")];
-    if (items.map(el => el.textContent).join() !== "本場寶箱,蟻后寵物蛋,后冠,王冠,防禦戒指,蟻后卡片")
+    if (items.map(el => el.textContent).join() !== "蟻后寵物蛋,后冠,王冠,防禦戒指,蟻后卡片")
       throw Error("Unexpected prizes: " + prizes.textContent);
+    if (!/寶箱.*僅限本場使用/.test(rules) || /寶箱|需自行拾取/.test(prizes.textContent))
+      throw Error("Run-only chests belong in the battle rules");
+    if (prizes.querySelector("dt:last-of-type")?.textContent !== "最後一擊") throw Error("Incorrect last-hit label");
     await Promise.all(items.map(el => el.querySelector("img").decode()));
     const sources = prizes.querySelector("dl").textContent;
-    if (!/鑽地掉落.*10%.*T4.*參與獎.*蟻后寵物蛋.*已持有.*全服最後一擊.*蟻后卡片 10%.*聖物.*30%/.test(sources))
+    if (!/鑽地掉落.*10%.*T4.*參與獎.*蟻后寵物蛋.*已持有.*貢獻獎.*前 5 名.*一件 T4 聖物裝備.*最後一擊.*蟻后卡片 10%.*聖物.*30%/.test(sources))
       throw Error("Missing world reward details: " + sources);
     document.querySelector("#sd-go").click();
     let w = null;
@@ -235,15 +238,14 @@ try {
   });
   const after = boss.view();
   // Half a bar (500), the other half and the burrow bonus (700): about 1200 points,
-  // trimmed by the per-player reserve since the run is only seconds old. Beyond a
-  // tenth of the pool they take only a quarter off it.
+  // trimmed by the per-player reserve since the run is only seconds old.
   if (fight.burrowed.dead || !fight.burrowed.full || !fight.burrowed.hidden) throw Error("Maya did not burrow: " + JSON.stringify(fight));
   const { drops } = fight.burrowed;
   if (drops.chests < 1 || drops.loot.length > 1 || fight.burrowed.gear.length !== drops.loot.length + 1
     || fight.burrowed.gear.some(gear => gear.tier !== 4 || gear.ilvl !== 60 || gear.quality < 3))
     throw Error("The burrow did not drop a chest, or her loot is not tier 4: " + JSON.stringify(fight.burrowed));
-  const points = after.event.top[0]?.points ?? 0, taken = 900 - after.event.left, expected = 90 + (points - 90) * .25;
-  if (points < 1000 || points > 1400 || after.event.top[0]?.name !== "世界王測試" || Math.abs(taken - expected) > 1) throw Error("Service pool: " + JSON.stringify(after.event));
+  const points = after.event.top[0]?.points ?? 0, taken = after.event.max - after.event.left;
+  if (points < 1000 || points > 1400 || after.event.top[0]?.name !== "世界王測試" || Math.abs(taken - points) > 1) throw Error("Service pool: " + JSON.stringify(after.event));
   // Under 66% of the shared pool: phase two, so she lays eggs although her own bar is full.
   if (Math.abs(fight.share - after.event.share) > .05 || fight.share > .66 || fight.eggs < 1) throw Error("Phase did not follow the shared pool: " + JSON.stringify(fight));
   console.log("Fight:", JSON.stringify(fight));
@@ -280,6 +282,7 @@ try {
     || timeUp.hud || timeUp.title !== "討伐結束" || !timeUp.result.includes("本場時間到") || !timeUp.result.includes("本場討伐點") || !timeUp.result.includes("#1"))
     throw Error("Ten minutes did not end the run: " + JSON.stringify(timeUp));
   console.log("Time up:", JSON.stringify(timeUp));
+  assert.doesNotMatch(timeUp.result, /貢獻獎/);
 
   // The event runs out with the pool left: the queen burrows away mid-run and the
   // run ends. (With back-to-back test events the next one has already opened.)
@@ -392,16 +395,18 @@ try {
   });
   assert.equal(replayed, false);
 
-  // No personal prize from another player's announcement. The real winner
-  // receives both items once, through the normal battle save.
+  // Carry an earlier run's contribution into the winning run. Other players
+  // share the same display name, so only the personal rank can identify us.
   const beforePrize = await page.evaluate(() => window.__wbTest.Pt().cards[4146] ?? 0);
   assert.equal(beforePrize, 0, "other players' victory notices must not grant a card");
-  for (const [roll, id, title] of [[.05, 4146, "蟻后卡片"], [.2, 2234, "后冠"], [.5, 2235, "王冠"]]) {
+  const pid = await page.evaluate(() => window.__wbTest.worldBossPlayerId());
+  for (const [roll, id, title, rank] of [[.05, 4146, "蟻后卡片", 1], [.2, 2234, "后冠", 5], [.5, 2235, "王冠", 6]]) {
+    const topFive = rank <= 5;
     rewardRoll = roll;
     shift = boss.view().event.endsAt - Date.now() + 1000;
-    const current = boss.view().event;
-    for (let i = 0; boss.view().event.left > 5 && i < 200; i++)
-      boss.report(reportForPool(i, Math.min(1000, current.max * .1, boss.view().event.left - 5)));
+    boss.report({ ...reportForPool(999, 800), key: "anon:" + pid });
+    for (let i = 0; boss.view().event.left > 5 && i < 300; i++)
+      boss.report(reportForPool(i, Math.min(i < rank - 1 ? 1000 : 700, boss.view().event.left - 5)));
     assert.equal(boss.view().event.left, 5);
     const prize = await page.evaluate(async item => {
       const t = window.__wbTest, c = t.st("wb-test");
@@ -435,21 +440,39 @@ try {
       w.time=w.closeAt-.01;
       t.play(w,2);
       w.events.onGameOver(true);
-      await r.finishing;
+      // Network settlement can finish before the browser locks and saves the rank prize.
+      await r.saving;
       const result = document.querySelector("#wb-result");
       const prizes = [...result.querySelectorAll(".wb-reward")].map(n=>[n.dataset.reward,n.querySelector("strong").textContent]);
       const saved=t.Pt().inventory.filter(i=>!prior.has(i.uid)&&i.src==="maya").map(i=>[i.itemId,i.quality,i.tier,i.ilvl]);
       const relic=result.querySelector('[data-reward="last-hit"] small').textContent.includes("聖物");
-      return {feed,prizes,delta:count()-before,bonus:r.participation,card:!!result.querySelector(".wb-card-prize"),saved,relic};
+      return {feed,prizes,delta:count()-before,bonus:r.participation,card:!!result.querySelector(".wb-card-prize"),saved,relic,
+        rank:r.state.me.rank,extra:r.rankReward,label:result.querySelector('[data-reward="rank"] small')?.textContent};
     }, id);
-    assert.equal(prize.delta, id===prize.bonus?2:1);
+    assert.equal(prize.rank, rank);
+    assert.equal(prize.delta, 1 + Number(id===prize.bonus) + Number(id===prize.extra?.id));
     assert.ok(prize.feed.includes(`全服已擊敗蟻后！ 最後一擊: 世界王測試，獲得[${title}]`));
     assert.deepEqual(prize.prizes[0],["last-hit",title]);
     assert.equal(prize.prizes[1][0],"participation");
-    assert.equal(prize.prizes.length,2);
+    assert.equal(prize.prizes.length, topFive ? 3 : 2);
+    if (topFive) {
+      assert.equal(prize.extra.rank, rank);
+      assert.ok([2234,2235,2615].includes(prize.extra.id));
+      assert.equal(prize.extra.quality, 5);
+      assert.equal(prize.label, "貢獻獎");
+    } else assert.equal(prize.extra, null);
     assert.equal(prize.card,id===4146);
     assert.equal(prize.relic,id!==4146);
-    assert.deepEqual(prize.saved, [...(id===4146?[]:[[id,5,4,60]]),[prize.bonus,3,4,60]]);
+    assert.deepEqual(prize.saved, [...(id===4146?[]:[[id,5,4,60]]),[prize.bonus,3,4,60],...(topFive?[[prize.extra.id,5,4,60]]:[])]);
+    if (topFive) {
+      const duplicate = await page.evaluate(async () => {
+        const t = window.__wbTest, replay = { ...t.wbRun(), rankReward: null };
+        const awarded = [];
+        await t.saveMayaRewards(replay, Math.random, item => awarded.push(item));
+        return awarded;
+      });
+      assert.deepEqual(duplicate, [null], "a second settlement for the same player and event skips only the rank prize");
+    }
     if(prize.card)await page.locator("#wb-result").screenshot({path:fileURLToPath(new URL("maya-rewards.png",results)),animations:"disabled",timeout:6000});
     await page.evaluate(()=>window.__wbTest.close());
     console.log("Last hit:", prize.feed);

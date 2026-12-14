@@ -7,7 +7,12 @@ import {chromium} from 'playwright';
 import {createPartyServer} from '../server/party-server.mjs';
 import {townRealtimeFixture} from './fixtures/town-realtime.mjs';
 const duel=process.argv.includes('--duel'),size=duel?1:2,root=new URL('../',import.meta.url),results=new URL('../test-results/pvp-challenges/',import.meta.url);await mkdir(results,{recursive:true});
-let time=Date.now();const app=createPartyServer({now:()=>time,rateNow:Date.now}),base=await app.listen(),bus=await townRealtimeFixture();
+const inviteOnly=process.argv.includes('--invite-only'),lostReceipt=process.argv.includes('--lost-receipt');
+let dropReceiptFor=null,missedReceipt=null;
+let time=Date.now();const app=createPartyServer({now:()=>time,rateNow:Date.now}),base=await app.listen(),bus=await townRealtimeFixture({drop:value=>{
+ if(value.payload?.kind!=='party-ack'||value.payload.to!==dropReceiptFor)return false;
+ missedReceipt??=value.payload.messageId;return value.payload.messageId===missedReceipt;
+}});
 const server=spawn('python3',['serve_local.py','--no-browser','--port','0','--party-server',base],{cwd:fileURLToPath(root)});
 const url=await new Promise((resolve,reject)=>{let text='';server.stdout.on('data',data=>{text+=data;const match=text.match(/http:\/\/127\.0\.0\.1:\d+\//);if(match)resolve(match[0]);});server.once('error',reject);});
 const main=await readFile(new URL('../ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js',import.meta.url),'utf8');
@@ -91,7 +96,15 @@ try{
  }
  let release,held;const waiting=new Promise(r=>held=r),gate=new Promise(r=>release=r);
  await people.at(-1).page.route(base+'/rooms/*/join',async route=>{held();await gate;await route.continue();});
+ if(lostReceipt)dropReceiptFor=a.id;
  await menu(a,target);await a.page.locator(`[data-town-party="pvp-${duel?'1v1':'2v2'}"]`).click();await b.page.locator('[data-pvp-challenge="accept"]').click();await waiting;
+ if(lostReceipt){
+  assert.ok(missedReceipt,'the encrypted invitation receipt was actually intercepted');
+  await a.page.waitForTimeout(6500); // The real inbox timeout is six seconds.
+  for(const p of people)assert.equal(await p.page.locator('#town-pvp-challenge').isVisible(),true,'a late ACK timeout must not cancel an accepted invitation');
+  assert.equal([...app.rooms.values()].filter(r=>r.mode==='pvp').length,1);
+  report.checks.push('an accepted invitation survives a real encrypted inbox ACK timeout while room admission is delayed');
+ }
  assert.deepEqual(await sessions(),saved,'preparing never overwrites the original party session');
  assert.equal(app.rooms.size,duel?1:3);if(!duel)assert.equal([...app.rooms.values()].filter(r=>r.mode==='coop'&&r.members.size===2).length,2);
  await picture(a.page,`preparing-${size}v${size}-desktop`);release();
@@ -102,6 +115,7 @@ try{
   assert.equal(local.stage,'orc_village');assert.equal(local.map,'gef_fild10');assert.equal(local.saved.code,room.code);assert.equal(local.pending,null);assert.equal(local.team,Math.floor(index/size));assert.equal(local.mates,size-1);
  }
  await until(()=>app.rooms.size===1);report.checks.push('all original teammates retain their side; old parties close only when all seats are prepared and the existing server starts; native sessions become recoverable PvP seats');
+ if(!inviteOnly){
  const saves=await Promise.all(people.map(p=>p.page.evaluate(()=>window.__challengeTest.snapshot())));
  for(const p of people)await p.page.evaluate(()=>{const g=window.__challengeTest.world();g.god=true;g.autoPick=true;});
  await a.page.evaluate(()=>{const g=window.__challengeTest.world();g.autoPick=false;g.gainExp(g.expNext);});
@@ -151,6 +165,7 @@ try{
   for(const key of ['speed','def','mdef'])assert.equal(growth[i][key],growth[0][key]);
  }
  report.naturalGrowth=growth;report.checks.push('all clients really load Orc Village; natural orc HP/attack follow the ten-minute cap and speed/defenses remain unchanged');
+ }
 
  assert.deepEqual(report.errors,[]);report.ok=true;
 }catch(e){report.failure=e.stack;report.pending=people.map(p=>[...p.pending].slice(0,20).map(request=>new URL(request.url()).pathname));report.rooms=[...app.rooms.values()].map(r=>({mode:r.mode,phase:r.phase,members:[...r.members.values()].map(m=>({mid:m.mid,running:m.running,everConnected:m.everConnected,live:m.ws?.readyState===1}))}));console.error(e.stack);for(const [i,p]of people.entries())await p.page.screenshot({path:fileURLToPath(new URL(`failure-${size}v${size}-${i}.png`,results))}).catch(()=>{});process.exitCode=1;}

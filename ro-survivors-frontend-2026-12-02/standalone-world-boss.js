@@ -2,7 +2,7 @@
 // hunt points to the battle service while the player fights their own Maya.
 // The service is the party battle service (standalone-party-config.json).
 import { WORLD_BOSS_REPORT_SECS, WORLD_BOSS_MAX_BURROWS, WORLD_BOSS_NOTICE_MINUTES, WORLD_BOSS_RESULT_MINUTES, MAYA_CARD, MAYA_LAST_HIT_GEAR, worldBossShare, worldBossPhase } from "./standalone-world-boss-protocol.js";
-import { MAYA_WORLD_LOOT, WORLD_BOSS_BURROW_LOOT_CHANCE, MAYA_WORLD_LOOT_TIER } from "./standalone-ant-hell.js";
+import { MAYA_WORLD_LOOT, WORLD_BOSS_BURROW_LOOT_CHANCE, MAYA_WORLD_LOOT_TIER, MAYA_RELIC_QUALITY, mayaWorldGear } from "./standalone-ant-hell.js";
 
 const PLAYER_KEY = "ro-survivors.world-boss.v1";
 
@@ -54,10 +54,10 @@ export function createWorldBossRun({ endpoint, pid, name, job, view = null, fetc
   let pending = 0, burrows = 0, batch = null, seq = 0, busy = null;
   const listeners = new Set();
   const run = {
-    id: runId(random), state: view, receivedAt: Date.now(), replaced: false, earned: 0, sent: 0, failures: 0, game: null, closed: false,
+    id: runId(random), pid, state: view, receivedAt: Date.now(), replaced: false, earned: 0, sent: 0, failures: 0, game: null, closed: false,
     // Set by the battle: seconds left in this run, and how it ended ("time",
     // "escaped", "defeated", "dead"), for the HUD and the result screen.
-    left: null, ended: null, lastHitReward: null, participation: null,
+    left: null, ended: null, lastHitReward: null, participation: null, rankReward: null,
     joined: !!view?.active && !!view.event && !view.event.result, finished: false,
     // The event this run belongs to; points never go to a later one.
     eventId: view?.event?.id ?? null,
@@ -88,7 +88,7 @@ export function createWorldBossRun({ endpoint, pid, name, job, view = null, fetc
         if (run.open()) run.joined = true;
         if (batch) {
           run.sent += answer.report?.accepted ?? 0;
-          run.replaced = answer.report?.reason === "replaced";
+          run.replaced ||= answer.report?.reason === "replaced";
           batch = null;
           // Only a winning report or its retry carries a private receipt.
           const reward = answer.report?.lastHitReward;
@@ -178,36 +178,78 @@ export function worldBossRewardName(id, text) {
 }
 
 function worldBossRewardIcon(id) {
-  if (id === "chest") return "assets/sprites/chest_wood.png";
   if (id === MAYA_CARD) return `assets/cards/${id}.png`;
   return `assets/items/${id === 9149 ? 9009 : id}.png`;
 }
 
-// The three gear options are shared by burrows, participation and last hit.
+// The server ranks the player across runs. Only the final personal view can
+// establish eligibility, even if a teammate has already announced victory.
+export function mayaRankReward(run, random = Math.random) {
+  const { event, me } = run.state ?? {};
+  const rank = me?.rank;
+  if (run.ended !== "defeated" || !run.joined || run.replaced || !run.eventId ||
+      event?.id !== run.eventId || event.result !== "defeated" ||
+      !Number.isInteger(rank) || rank < 1 || rank > 5) return null;
+  return { rank, id: mayaWorldGear(random), quality: MAYA_RELIC_QUALITY };
+}
+
+// Keep the local receipt with the browser's player ID, across characters and
+// tabs. The synchronous save callback returns true when it included the prize.
+// Save the normal battle loot even when the rank prize was already taken.
+export async function saveMayaRewards(run, random, save) {
+  const prize = mayaRankReward(run, random);
+  if (!prize) return save(null);
+  const key = `ro-survivors.world-boss.rank.v1.${run.pid}`;
+  const commit = () => {
+    let claimed = false;
+    try { claimed = localStorage.getItem(key) === run.eventId; } catch {}
+    if (claimed) return save(null);
+    if (save(prize)) {
+      try { localStorage.setItem(key, run.eventId); } catch {}
+    }
+  };
+  // A blocked storage API must not prevent the battle itself from settling.
+  let started = false;
+  try {
+    const locks = globalThis.navigator?.locks;
+    if (locks) return await locks.request(key, () => { started = true; return commit(); });
+  } catch (error) {
+    if (started) throw error; // Never retry a save that already started.
+  }
+  return commit();
+}
+
+// The three gear options are shared by burrows, participation, rank and last hit.
 // List each item once and distinguish ground pickups from settlement rewards.
 export function mayaPrizesHtml(text) {
   const gear = 'T' + MAYA_WORLD_LOOT_TIER;
   const rate = Math.round(WORLD_BOSS_BURROW_LOOT_CHANCE * 100) + '%';
-  const items = ["chest", 9149, ...MAYA_WORLD_LOOT.map(item => item.id), MAYA_CARD];
+  const items = [9149, ...MAYA_WORLD_LOOT.map(item => item.id), MAYA_CARD];
   const icons = items.map(id => {
-    const chest = id === "chest", card = id === MAYA_CARD;
-    const name = chest ? text("Cofre", "Run chest", "本場寶箱", "Baú", "宝箱") : worldBossRewardName(id, text);
-    return `<li data-prize="${id}"><span class="stg-loot${card ? " card" : ""}"><img src="${worldBossRewardIcon(id)}" alt=""></span>${name}</li>`;
+    const card = id === MAYA_CARD;
+    const name = worldBossRewardName(id, text);
+    return `<li data-prize="${id}" tabindex="0"><span class="stg-loot${card ? " card" : ""}"><img src="${worldBossRewardIcon(id)}" alt=""></span>${name}</li>`;
   }).join("");
   const rows = [
     [text("Al esconderse", "Burrow", "鑽地掉落", "Ao se esconder", "潜伏時"),
-      text(`Cada vez cae un cofre y hay un ${rate} de obtener una pieza ${gear}. Recógelos en el suelo.`,
-        `Each burrow drops a chest and has a ${rate} chance to drop one ${gear} item. Pick them up on the ground.`,
-        `每次必掉一個寶箱，另有 ${rate} 機率掉落一件 ${gear} 裝備，需自行拾取。`,
-        `Cada vez cai um baú e há ${rate} de chance de cair um equipamento ${gear}. Recolha os itens no chão.`,
-        `毎回宝箱が1個、さらに${rate}の確率で${gear}装備が1個ドロップ。地面から拾ってください。`)],
+      text(`Cada vez que Maya se esconde, hay un ${rate} de probabilidad de que suelte una pieza de equipo ${gear}.`,
+        `Each time Maya burrows, she has a ${rate} chance to drop one ${gear} item.`,
+        `每次鑽地有 ${rate} 機率掉落一件 ${gear} 裝備。`,
+        `Cada vez que Maya se esconde, há ${rate} de chance de cair um equipamento ${gear}.`,
+        `地中に潜るたびに${rate}の確率で${gear}装備が1個ドロップします。`)],
     [text("Participación", "Participation", "參與獎", "Participação", "参加報酬"),
       text(`Si sigues en combate al ganar, recibes el huevo de Maya o una pieza ${gear} si ya la tienes.`,
         `Stay in the hunt until the shared HP reaches zero to earn Maya’s egg, or one ${gear} item if you already own her.`,
         `全服擊敗蟻后時仍在場，結算可得蟻后寵物蛋。已持有蟻后者改得一件 ${gear} 裝備。`,
         `Se estiver na luta quando Maya cair, receba o ovo dela ou um equipamento ${gear} se já a tiver.`,
         `全体HPがゼロになった時に参戦中ならマヤーの卵を獲得。所持済みなら${gear}装備を1個獲得。`)],
-    [text("Último golpe", "Last hit", "全服最後一擊", "Último golpe", "とどめ"),
+    [text("Contribución", "Contribution", "貢獻獎", "Contribuição", "貢献報酬"),
+      text(`Si estás entre los 5 primeros por puntos y sigues en combate al ganar, recibes una pieza de equipo ${gear} de calidad Reliquia adicional.`,
+        `Finish in the top 5 by hunt points and stay until victory to earn one extra piece of ${gear} Relic gear.`,
+        `全服擊敗蟻后時仍在場的累積討伐點前 5 名，各加發一件 ${gear} 聖物裝備。可與參與獎、最後一擊獎勵疊加。`,
+        `Se ficar entre os 5 primeiros em pontos e lutar até a vitória, você ganha mais um equipamento ${gear} de qualidade Relíquia.`,
+        `討伐時に参戦中で累積ポイント上位5位以内なら、${gear}のレリック装備を追加で1個獲得します。`)],
+    [text("Último golpe", "Last hit", "最後一擊", "Último golpe", "とどめ"),
       text(`Un premio extra: carta de Maya (10%) o una de las tres piezas ${gear} de calidad Reliquia (30% cada una).`,
         `One extra reward. Maya Card has a 10% chance and each of the three ${gear} Relic items has a 30% chance.`,
         `額外抽一份獎品，蟻后卡片 10%，三種 ${gear} 聖物裝備各 30%。`,
@@ -341,7 +383,8 @@ export function worldBossResultHtml(run, text) {
       + `<img alt="" src="${worldBossRewardIcon(id)}"><div><small>${label}</small><strong>${item}</strong></div></div>`;
   };
   const rewards = reward("last-hit", run.lastHitReward, text("Último golpe", "Last hit reward", "最後一擊獎勵", "Prêmio do último golpe", "とどめ報酬"))
-    + reward("participation", run.participation, text("Participación", "Participation reward", "參與獎", "Participação", "参加報酬"));
+    + reward("participation", run.participation, text("Participación", "Participation reward", "參與獎", "Participação", "参加報酬"))
+    + reward("rank", run.rankReward?.id, text("Contribución", "Contribution", "貢獻獎", "Contribuição", "貢献報酬"));
   const event = run.state?.event, me = run.state?.me;
   const why = {
     time: text("Se acabó el tiempo de esta partida: Maya se esconde en el nido.", "This run is over: Maya burrows back into the nest.", "本場時間到：蟻后鑽回地底。", "O tempo desta partida acabou: Maya se esconde no ninho.", "今回の時間切れ：マヤーは地中に潜った。"),

@@ -72,6 +72,9 @@ runs:
     - name: Run named PvP duel and skill chest browser tests
       shell: bash
       run: node tests/standalone-pvp-challenge-browser.mjs --duel
+    - name: Verify accepted 1v1 challenges survive a lost encrypted receipt
+      shell: bash
+      run: node tests/standalone-pvp-challenge-browser.mjs --duel --lost-receipt --invite-only
     - name: Verify direct duel entries stay hidden
       shell: bash
       run: node tests/standalone-duel-browser.mjs --entry-hidden

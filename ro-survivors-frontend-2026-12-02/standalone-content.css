@@ -145,11 +145,38 @@ body:has(#shop:not(.hidden)) .sp-top {
   font-weight: normal;
 }
 
+/* Timeholder's wide ground halo takes up most of the idle frame. */
+#stg-detail .stg-banner-mvp[data-mvp="timeholder"] {
+  right: 4px;
+}
+
+#stg-list .stg-face[data-mvp="timeholder"] img {
+  transform: translateY(5%) scale(1.48);
+}
+
 @media (max-width: 720px), (max-height: 500px) {
   #minimap[data-map="gef_dun01"] .ro-title {
     padding-inline: 3px;
     font: bold 11px Arial, sans-serif;
     text-align: center;
+  }
+
+  #minimap[data-map="c_tower2"] .ro-title {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding-inline: 2px;
+    font: bold 10px Arial, sans-serif;
+  }
+
+  #minimap[data-map="c_tower2"] #minimap-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #minimap[data-map="c_tower2"] #minimap-coords {
+    font-size: 9px;
   }
 }
 
@@ -295,6 +322,20 @@ body:not(.in-standalone-party-battle) #hud.has-battle-controls #speed-btn { disp
 }
 
 /* 特殊副本 NPC: same two-column picker as the expedition captain. */
+/* Match the Lantern Festival cards in red. Selection adds a ring to the same fill. */
+#sd-list .stg-card {
+  background: linear-gradient(100deg, #ffebec, #f1c4c6);
+  border-color: #dea2a5;
+}
+#sd-list .stg-card.sel {
+  box-shadow: 0 0 0 2px #9e5f6259, inset 0 1px #fff;
+}
+#sd-list .stg-face { background: radial-gradient(circle at 50% 60%, #fff, #f1c8ca); }
+#sd-list .stg-card-info b { color: #7d3d41; }
+#sd-list .stg-card.open .stg-state { color: #8f4b4f; border-color: #ebbfc1; }
+#sd-list .stg-card.cleared .stg-state { background: #9e5f62; border-color: #7d3d41; }
+#sd-detail .stg-banner-lv { background: #9e5f62; text-shadow: 1px 1px 0 #461e20; }
+
 .special-dungeons-window .sd-rules { margin: 0; padding-left: 18px; font-size: var(--fs-md); line-height: 1.5; }
 .special-dungeons-window .sd-rules li { margin: 2px 0; }
 .special-dungeons-window .sd-prize { display: flex; align-items: center; gap: 10px; font-size: var(--fs-md); }
@@ -361,12 +402,17 @@ body.pad-nav #sd-close { display: none; }
 .special-dungeons-window .sd-world .wb-note { color: var(--ro-ink-2, #5a6478); }
 .wb-prizes { container-type: inline-size; }
 .wb-prizes ul {
-  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px 4px;
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px 4px;
   list-style: none; margin: 0; padding: 0 0 10px;
 }
 .wb-prizes li {
   display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center;
   color: var(--ro-blue-3); font-weight: 700; font-size: var(--fs-sm); overflow-wrap: anywhere;
+}
+.special-dungeons-window :is([data-prize], [data-card]) { cursor: help; }
+.wb-prizes li:is(:hover, :focus-visible) .stg-loot,
+.sd-prize .stg-loot:is(:hover, :focus-visible) {
+  outline: 2px solid var(--ro-blue-2); outline-offset: 1px;
 }
 .wb-prizes .stg-loot.card img { image-rendering: auto; }
 .wb-prizes dl {
@@ -375,9 +421,11 @@ body.pad-nav #sd-close { display: none; }
 }
 .wb-prizes dt { color: var(--ro-blue-3); font-weight: 700; }
 .wb-prizes dd { margin: 0; }
-@container (max-width: 460px) {
+@container (max-width: 310px) {
   .wb-prizes ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .wb-prizes dl { gap: 4px 8px; grid-template-columns: minmax(0, 6em) 1fr; }
+}
+@container (max-width: 460px) {
+  .wb-prizes dl { gap: 4px 8px; grid-template-columns: minmax(0, 4em) 1fr; }
 }
 @media (max-width: 720px) {
   #sd-list .stg-card { flex: 1 0 0; min-width: 0; grid-template-columns: 40px minmax(0,1fr); gap: 2px 6px; padding: 6px; }

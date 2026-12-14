@@ -202,6 +202,10 @@ try{
   }
   await run(leader,()=>window.__wbParty.ownMaya());
   const [finalHost,finalMate]=await startHunt();
+  // The two hunters' totals across both runs now exceed each outside player's 1000.
+  for(const p of [leader,member])await run(p,async()=>{
+    const r=window.__wbParty.run();await r.flush();r.add(800);await r.flush();
+  });
   for(let i=0;i<25&&boss.view().event.left>100;i++)
     boss.report({key:`anon:finish-${String(i).padStart(16,"0")}`,name:"外部",job:"wizard",run:`run-finish-${i}`,seq:1,points:Math.min(1000,boss.view().event.left-100)});
   // Both see the victory. Only the winning member gets the card at settlement.
@@ -221,17 +225,28 @@ try{
     assert.equal(boss.view().event.lastHit?.name,finalMate.name);
     await p.page.locator('#wb-result [data-reward="participation"]').waitFor({timeout:35000});
     assert.equal(await p.page.locator('#wb-result [data-reward="last-hit"]').count(),p===finalMate?1:0);
+    const rank=boss.view().event.top.findIndex(row=>row.name===p.name)+1;
+    assert.ok(rank===1||rank===2);
+    const prize=await run(p,()=>window.__wbParty.run().rankReward);
+    assert.equal(prize.rank,rank);
+    assert.equal(prize.quality,5);
+    assert.equal(await p.page.locator('#wb-result [data-reward="rank"] small').textContent(),"貢獻獎");
   }
   report.rewards=await Promise.all([leader,member].map(p=>run(p,()=>window.__wbParty.rewards())));
   for (const [i,p] of [leader,member].entries())
     report.rewards[i].gear=report.rewards[i].gear.filter(item=>!previousGear.get(p).has(item.uid));
   const [owner,first]=report.rewards;
   assert.deepEqual(owner.pet,{name:"小后",intimacy:925});
-  assert.equal(owner.gear.length,1);
+  assert.equal(owner.gear.length,2);
   assert.ok([2234,2235,2615].includes(owner.gear[0].itemId));
   assert.equal(owner.gear[0].tier,4);
   assert.equal(first.pet?.intimacy,250);
-  assert.deepEqual(first.gear,[]);
+  assert.equal(first.gear.length,1);
+  for(const [i,p] of [leader,member].entries()){
+    const prize=await run(p,()=>window.__wbParty.run().rankReward);
+    const saved=report.rewards[i].gear.at(-1);
+    assert.deepEqual([saved.itemId,saved.quality,saved.tier,saved.ilvl],[prize.id,prize.quality,4,60]);
+  }
   for(const p of [leader,member])assert.equal(await run(p,()=>window.__wbParty.cards()),p===finalMate?1:0);
   // A reconnect to the south gate must reconstruct the same notice from state.
   await member.page.locator("#btn-restart").click();

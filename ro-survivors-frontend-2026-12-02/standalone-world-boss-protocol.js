@@ -12,11 +12,6 @@ export const WORLD_BOSS_BURROW_BONUS = 200;
 // cut, not refused: no anti-cheat beyond plausibility.
 export const WORLD_BOSS_MAX_POINTS_PER_SEC = 120;
 export const WORLD_BOSS_RESERVE = 5 * 120 + 2 * 200;
-// Soft ceiling per player and event: up to this share of the pool counts in full;
-// beyond it a player's points still rank but take only this rate off the pool. One
-// very strong player cannot finish the queen alone; a small group still can.
-export const WORLD_BOSS_PLAYER_SHARE = .1;
-export const WORLD_BOSS_OVERFLOW_RATE = .25;
 // Who reports: an anonymous id per browser profile now; accounts later. The
 // service turns {kind, id} into its player key ("anon:…", "account:…").
 export const WORLD_BOSS_KINDS = Object.freeze(["anon", "account"]);
@@ -82,13 +77,6 @@ export function worldBossPoints(damage, maxHp) {
 
 export function cleanName(value, length = 16) {
   return typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, length) : "";
-}
-
-// Points of one report taken off the pool: in full up to the player's ceiling,
-// at the overflow rate beyond it, and never more than is left.
-export function worldBossPoolTake(points, pooled, max, left) {
-  const full = Math.max(0, Math.min(points, max * WORLD_BOSS_PLAYER_SHARE - pooled));
-  return Math.max(0, Math.min(left, full + (points - full) * WORLD_BOSS_OVERFLOW_RATE));
 }
 
 // A status request says who asks ({kind, id}); a report adds a run, a sequence
