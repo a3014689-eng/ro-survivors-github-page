@@ -354,10 +354,39 @@ body.pad-nav #sd-close { display: none; }
 
 /* World boss (standalone-world-boss.js): the shared pool in the special dungeon
    panel and under the boss bar during a world boss run. */
+.special-dungeons-window .stg-banner:has([data-mvp="maya"]) { height: 150px; }
+.special-dungeons-window [data-mvp="maya"] img { max-height: 136px; }
 .special-dungeons-window .sd-world { font-size: var(--fs-md); line-height: 1.45; }
 .special-dungeons-window .sd-world p { margin: 0 0 4px; }
 .special-dungeons-window .sd-world .wb-note { color: var(--ro-ink-2, #5a6478); }
-.special-dungeons-window .sd-world + .diff-bank { margin-top: 8px; }
+.wb-prizes { container-type: inline-size; }
+.wb-prizes ul {
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px 4px;
+  list-style: none; margin: 0; padding: 0 0 10px;
+}
+.wb-prizes li {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center;
+  color: var(--ro-blue-3); font-weight: 700; font-size: var(--fs-sm); overflow-wrap: anywhere;
+}
+.wb-prizes .stg-loot.card img { image-rendering: auto; }
+.wb-prizes dl {
+  display: grid; grid-template-columns: minmax(0, max-content) 1fr; gap: 4px 12px;
+  margin: 0; padding-top: 8px; border-top: 1px solid var(--ro-line); font-size: var(--fs-md); line-height: 1.5;
+}
+.wb-prizes dt { color: var(--ro-blue-3); font-weight: 700; }
+.wb-prizes dd { margin: 0; }
+@container (max-width: 460px) {
+  .wb-prizes ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .wb-prizes dl { gap: 4px 8px; grid-template-columns: minmax(0, 6em) 1fr; }
+}
+@media (max-width: 720px) {
+  #sd-list .stg-card { flex: 1 0 0; min-width: 0; grid-template-columns: 40px minmax(0,1fr); gap: 2px 6px; padding: 6px; }
+  #sd-list .stg-face { width: 40px; height: 48px; }
+  #sd-list .stg-face img { max-width: 38px; max-height: 46px; }
+  #sd-list .stg-card-info b { font-size: var(--fs-md); overflow-wrap: anywhere; }
+}
+/* On direct entry the announcement and the world health panel appear together. */
+body:has(#wb-hud) #announce { top: auto; bottom: 24%; font-size: var(--fs-xl); }
 .wb-bar { position: relative; height: 10px; border-radius: 5px; background: rgba(40, 26, 20, .35); overflow: hidden; }
 .wb-bar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #8f2a1c, #d9692f); border-radius: inherit; transition: width .6s ease; }
 .special-dungeons-window .wb-top { margin: 6px 0 0; padding-left: 20px; }

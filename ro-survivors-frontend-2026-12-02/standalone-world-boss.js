@@ -2,6 +2,7 @@
 // hunt points to the battle service while the player fights their own Maya.
 // The service is the party battle service (standalone-party-config.json).
 import { WORLD_BOSS_REPORT_SECS, WORLD_BOSS_MAX_BURROWS, WORLD_BOSS_NOTICE_MINUTES, WORLD_BOSS_RESULT_MINUTES, MAYA_CARD, MAYA_LAST_HIT_GEAR, worldBossShare, worldBossPhase } from "./standalone-world-boss-protocol.js";
+import { MAYA_WORLD_LOOT, WORLD_BOSS_BURROW_LOOT_CHANCE, MAYA_WORLD_LOOT_TIER } from "./standalone-ant-hell.js";
 
 const PLAYER_KEY = "ro-survivors.world-boss.v1";
 
@@ -141,7 +142,7 @@ export function createWorldBossRun({ endpoint, pid, name, job, view = null, fetc
 }
 
 // The next ant_nest battle runs as a world boss run when one is armed. Every
-// entry from the special dungeon arms or disarms, so practice never reports.
+// new hunt is armed before loading. Resumed local saves must never report.
 let armed = null, current = null;
 export function armWorldBossRun(run) { armed = run; }
 export function disarmWorldBossRun() { armed = null; }
@@ -174,6 +175,47 @@ export function worldBossRewardName(id, text) {
     case 2615: return text("Anillo de defensa", "Safety Ring", "防禦戒指", "Anel de Defesa", "セイフティリング");
     default: return "";
   }
+}
+
+function worldBossRewardIcon(id) {
+  if (id === "chest") return "assets/sprites/chest_wood.png";
+  if (id === MAYA_CARD) return `assets/cards/${id}.png`;
+  return `assets/items/${id === 9149 ? 9009 : id}.png`;
+}
+
+// The three gear options are shared by burrows, participation and last hit.
+// List each item once and distinguish ground pickups from settlement rewards.
+export function mayaPrizesHtml(text) {
+  const gear = 'T' + MAYA_WORLD_LOOT_TIER;
+  const rate = Math.round(WORLD_BOSS_BURROW_LOOT_CHANCE * 100) + '%';
+  const items = ["chest", 9149, ...MAYA_WORLD_LOOT.map(item => item.id), MAYA_CARD];
+  const icons = items.map(id => {
+    const chest = id === "chest", card = id === MAYA_CARD;
+    const name = chest ? text("Cofre", "Run chest", "本場寶箱", "Baú", "宝箱") : worldBossRewardName(id, text);
+    return `<li data-prize="${id}"><span class="stg-loot${card ? " card" : ""}"><img src="${worldBossRewardIcon(id)}" alt=""></span>${name}</li>`;
+  }).join("");
+  const rows = [
+    [text("Al esconderse", "Burrow", "鑽地掉落", "Ao se esconder", "潜伏時"),
+      text(`Cada vez cae un cofre y hay un ${rate} de obtener una pieza ${gear}. Recógelos en el suelo.`,
+        `Each burrow drops a chest and has a ${rate} chance to drop one ${gear} item. Pick them up on the ground.`,
+        `每次必掉一個寶箱，另有 ${rate} 機率掉落一件 ${gear} 裝備，需自行拾取。`,
+        `Cada vez cai um baú e há ${rate} de chance de cair um equipamento ${gear}. Recolha os itens no chão.`,
+        `毎回宝箱が1個、さらに${rate}の確率で${gear}装備が1個ドロップ。地面から拾ってください。`)],
+    [text("Participación", "Participation", "參與獎", "Participação", "参加報酬"),
+      text(`Si sigues en combate al ganar, recibes el huevo de Maya o una pieza ${gear} si ya la tienes.`,
+        `Stay in the hunt until the shared HP reaches zero to earn Maya’s egg, or one ${gear} item if you already own her.`,
+        `全服擊敗蟻后時仍在場，結算可得蟻后寵物蛋。已持有蟻后者改得一件 ${gear} 裝備。`,
+        `Se estiver na luta quando Maya cair, receba o ovo dela ou um equipamento ${gear} se já a tiver.`,
+        `全体HPがゼロになった時に参戦中ならマヤーの卵を獲得。所持済みなら${gear}装備を1個獲得。`)],
+    [text("Último golpe", "Last hit", "全服最後一擊", "Último golpe", "とどめ"),
+      text(`Un premio extra: carta de Maya (10%) o una de las tres piezas ${gear} de calidad Reliquia (30% cada una).`,
+        `One extra reward. Maya Card has a 10% chance and each of the three ${gear} Relic items has a 30% chance.`,
+        `額外抽一份獎品，蟻后卡片 10%，三種 ${gear} 聖物裝備各 30%。`,
+        `Um prêmio extra: Carta Maya (10%) ou um dos três equipamentos ${gear} de qualidade Relíquia (30% cada).`,
+        `追加報酬はマヤーカードが10%、レリック品質の${gear}装備3種が各30%です。`)],
+  ];
+  return `<div class="wb-prizes"><ul>${icons}</ul><dl>${rows.map(([name, detail]) =>
+    `<dt>${name}</dt><dd>${detail}</dd>`).join("")}</dl></div>`;
 }
 
 function victoryLine(hit, text) {
@@ -266,9 +308,9 @@ export function mountWorldBossHud(run, text, doc = globalThis.document) {
 // Special dungeon panel section for the world boss. text(es, en, zh, pt, ja);
 // escape for names; jobName for job ids.
 export function worldBossPanelHtml(view, { text, escape, jobName = id => id, now = Date.now() }) {
-  if (!view) return `<p class="wb-note">${text("El servicio del jefe mundial no está disponible. Puedes practicar igualmente.",
-    "The world boss service is unavailable. You can still practise.", "世界王服務目前無法連線，仍可進行練習。",
-    "O serviço do chefe mundial está indisponível. Você ainda pode treinar.", "ワールドボスのサービスに接続できません。練習は可能です。")}</p>`;
+  if (!view) return `<p class="wb-note">${text("No se puede conectar al servicio del jefe mundial. Inténtalo más tarde.",
+    "The world boss service is unavailable. Please try again later.", "世界王服務目前無法連線，請稍後再試。",
+    "O serviço do chefe mundial está indisponível. Tente novamente mais tarde.", "ワールドボスのサービスに接続できません。しばらくしてからお試しください。")}</p>`;
   const event = view.event, time = at => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   const next = view.next ? `${text("Próxima aparición", "Next appearance", "下次出現", "Próxima aparição", "次回出現")} ${new Date(view.next).toLocaleDateString([], { month: "numeric", day: "numeric" })} ${time(view.next)}` : "";
   let head;
@@ -295,9 +337,8 @@ export function worldBossResultHtml(run, text) {
     const card = id === MAYA_CARD;
     if (key === "last-hit" && MAYA_LAST_HIT_GEAR.includes(id))
       label += " · " + text("Relic", "Relic", "聖物", "Relíquia", "レリック");
-    const icon = card ? "cards/4146" : "items/" + (id === 9149 ? 9009 : id);
     return `<div class="wb-reward${card ? " wb-card-prize" : ""}" data-reward="${key}">`
-      + `<img alt="" src="assets/${icon}.png"><div><small>${label}</small><strong>${item}</strong></div></div>`;
+      + `<img alt="" src="${worldBossRewardIcon(id)}"><div><small>${label}</small><strong>${item}</strong></div></div>`;
   };
   const rewards = reward("last-hit", run.lastHitReward, text("Último golpe", "Last hit reward", "最後一擊獎勵", "Prêmio do último golpe", "とどめ報酬"))
     + reward("participation", run.participation, text("Participación", "Participation reward", "參與獎", "Participação", "参加報酬"));

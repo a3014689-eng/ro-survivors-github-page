@@ -3,6 +3,7 @@ import {PVP_RULES_VERSION,PVP_CAPABILITY,PVP_TRIP,currentPvpRoom} from "./standa
 import {PARTY_VERSION, PARTY_DEFAULT_TRIP, partyText, validRoomCode, validatePartyProfile} from "./standalone-party-protocol.js";
 
 const messages = {
+  world_boss_closed:"螞蟻地獄目前未開放，請到特殊副本查看下次討伐時間。",
   full:"房間已滿。", team_full:"這一隊已有兩人，請選擇另一隊。", started:"這個隊伍已經出發，請加入新的房間。", missing:"找不到房間，請確認房號。",
   name_taken:"隊伍中已有同名角色，請換一個角色加入。", capacity:"戰鬥服務目前已滿，請稍後再試。", rate:"操作過於頻繁，請稍後再試。",
   not_ready:"請等候至少兩人加入，並確認所有隊員都已準備。", leader_only:"這個操作需要由隊長執行。",
@@ -12,7 +13,7 @@ const messages = {
   quick_upgrade_required:"隊友版本尚未支援快速對戰，請全員更新後重試。",
   quick_not_ready:"請等所有隊員連線後再加入快速對戰。",
   quick_wait:"正在快速對戰配對中，請先取消配對再更改隊伍。",
-  pvp_upgrade_required:"目前戰鬥服務尚未開放獸人村 PVP，請稍後再試。",
+  pvp_upgrade_required:"戰鬥服務尚未更新至目前的 PVP 規則，請稍後再試。",
   pvp_unsupported:"戰鬥服務尚未支援這種 PVP 規則，請更新戰鬥服務後再建立房間。",
   bad_request:"房間資料無效，請重新建立隊伍。", chat_wait:"訊息送得太快，請稍後再試。",
   replaced:"這個角色已由另一個連線接手，本次連線已結束。",
@@ -197,7 +198,7 @@ export async function openParty({serverUrl,profile,code=null,trip=PARTY_DEFAULT_
         break;
       case "pvp": pvpState=message.d;pvpHandler?.(message);break;
       case "pvpPrepareAck": preparations.get(message.id)?.settle(message.ok);break;
-      case "duelHealAck": case "duelCast": case "duelFrame": case "duelImpact": case "pvpWave": case "pvpKillsAck": if(pvpHandler)pvpHandler(message);else pvpQueue.push(message);break;
+      case "duelHealAck": case "duelCast": case "duelFrame": case "duelImpact": case "pvpChest": case "pvpWave": case "pvpKillsAck": if(pvpHandler)pvpHandler(message);else pvpQueue.push(message);break;
       case "loot": if(runJoined)callbacks?.loot?.(message.d);break;
       case "chat": if(callbacks)callbacks.chat(message);else onChat(message);break;
       case "error": if(message.error==="upgrade_required")fatal(message.error);else onError(message.error);break;

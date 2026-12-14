@@ -48,9 +48,10 @@ window.__wbTest={st,io,OI,II,_e,An,Xe,Bc,Pt,Ca,jt,Zt,dg,Lh,ig,vb,yg,
  async armWorld(c){const endpoint=await worldBossServer(),pid=worldBossPlayerId(),job=c.promotion??c.job,
   view=await askWorldBoss(endpoint,{kind:'anon',id:pid,name:c.name,job});armWorldBossRun(createWorldBossRun({endpoint,pid,name:c.name,job,view}));},
  async battle(c){await Zi(c,undefined,{...An,bank:1},'ant_nest');const w=W;await w.world3d.whenReady();w.god=true;
-  const [x,y]=w.walk.nearestWalkable(w.player.x+120,w.player.y+120);const maya=w.spawnBoss('maya',x,y);
-  w.nextBoss=w.script.bosses.length;
-  for(let i=0;i<2;i++){w.state='playing';w.tick(.05);}return {w,maya};},
+  for(let i=0;i<2;i++){w.state='playing';w.tick(.05);}
+  const maya=w.bosses.find(b=>b.def.id==='maya');
+  if(!maya || w.nextBoss!==1)throw Error("Maya did not spawn on entry");
+  return {w,maya};},
  async waitOver(w){for(let i=0;i<200&&w.state!=='over';i++){for(let j=0;j<5&&w.state!=='over';j++)w.tick(.05);await new Promise(r=>setTimeout(r,20));}
   for(let i=0;i<100&&!document.querySelector('#wb-result')?.textContent.includes('#');i++)await new Promise(r=>setTimeout(r,50));}
 };`;
@@ -72,7 +73,7 @@ try {
   await page.evaluate(() => { window.__wbTest.app.ticker.stop(); window.__wbTest.hideSplash(); });
 
   // The single-player fountain plaza opens the Special Dungeon without a party
-  // getter: Ant Nest Practice only, no world boss section and no service request.
+  // getter. No mode choice, local practice launch, or service request.
   const fountain = await page.evaluate(async () => {
     const t = window.__wbTest, c = t.make("knight");
     const asked = [];const original = window.fetch;window.fetch = (url, ...rest) => { asked.push(String(url)); return original(url, ...rest); };
@@ -80,49 +81,85 @@ try {
     document.querySelector('#sd-list .stg-card[data-stage="ant_nest"]').click();
     await new Promise(r => setTimeout(r, 600));
     window.fetch = original;
-    const state = { world: !!document.querySelector("#sd-detail [data-world]"), mode: !!document.querySelector('#sd-detail [data-nest="world"]'),
+    const state = { world: !!document.querySelector("#sd-detail [data-world]"), mode: !!document.querySelector("[data-nest]"),
+      disabled:document.querySelector("#sd-go").disabled,
       asked: asked.filter(url => url.includes("world-boss")).length };
     document.querySelector("#sd-close").click();
     return state;
   });
-  if (fountain.world || fountain.mode || fountain.asked) throw Error("The fountain plaza offers the world boss: " + JSON.stringify(fountain));
+  if (fountain.world || fountain.mode || fountain.asked || !fountain.disabled) throw Error("The fountain plaza offers the world boss: " + JSON.stringify(fountain));
   console.log("Fountain:", JSON.stringify(fountain));
 
-  // At the south gate the panel shows the open event and picks the world boss mode by itself.
-  // Practice still asks for a difficulty; the world boss starts straight away at
-  // the standard difficulty and fixed 2x speed, whatever the player last picked.
-  const panel = await page.evaluate(async () => {
-    const t = window.__wbTest, c = t.make("knight");
+  // Closed or unreachable events never launch a local battle. Even a late
+  // response cannot change the button after the player switches to Ms008.
+  const blocked = await page.evaluate(async () => {
+    const t = window.__wbTest, c = t.st("wb-test"), original = window.fetch;
     t.OT({ ...t.Nr(), count: 2, hp: 2, damage: 1.5, pace: 2, easy: 1, bank: 1 });
-    const open = async () => {
-      t.openSpecialDungeons(c.id, undefined, () => null);
-      document.querySelector('#sd-list .stg-card[data-stage="ant_nest"]').click();
-      for (let i = 0; i < 100 && !document.querySelector("#sd-detail .wb-head"); i++) await new Promise(r => setTimeout(r, 50));
+    const select = id => document.querySelector('#sd-list [data-stage="'+id+'"]').click();
+    const go = document.querySelector("#sd-go");
+    const waitFor = async selector => {
+      for (let i=0; i<100; i++) {
+        if (document.querySelector(selector)) return;
+        await new Promise(resolve=>setTimeout(resolve,20));
+      }
+      throw Error("Missing panel " + selector);
     };
-    await open();
-    const world = document.querySelector('[data-nest="world"]');
-    const state = { head: document.querySelector("#sd-detail .wb-head")?.textContent, enabled: !world.disabled, active: world.classList.contains("active") };
-    document.querySelector('[data-nest="practice"]').click();
-    if (!document.querySelector('#sd-detail [data-nest-rules]').textContent.includes("蟻后寵物蛋"))
-      throw Error("Switching to practice did not show Maya's pet egg");
-    document.querySelector("#sd-go").click();
-    await new Promise(r => setTimeout(r, 50));
-    state.practiceDialog = !!document.querySelector("#npc-text .diff");
-    state.practiceArmed = t.armed();
-    return state;
+    let state=null, release;
+    window.fetch = (url,...rest) => String(url).endsWith("/world-boss")
+      ? state==="pause" ? new Promise(resolve=>{release=resolve}) : Promise.resolve(Response.json(state))
+      : original(url,...rest);
+    try {
+      t.openSpecialDungeons(c.id, undefined, () => null);
+      select("ant_nest");
+      await waitFor("#sd-detail .wb-note");
+      const unavailable=go.disabled && !document.querySelector("#sd-detail").textContent.includes("練習");
+      state={active:false,event:null,now:1000,next:60000};
+      select("ant_nest");
+      await waitFor("#sd-detail .wb-head");
+      const closed=go.disabled && document.querySelector(".wb-head").textContent.includes("下次出現");
+      state={active:true,now:1000,event:{id:"open",endsAt:60000,max:1,left:1,share:1,phase:1,players:0}};
+      select("ant_nest");
+      await waitFor("#sd-detail .wb-head");
+      if(go.disabled)throw Error("Open event blocked");
+      state={active:false,event:null,now:2000,next:60000};
+      go.click();
+      await waitFor("#sd-detail .wb-head:not(:has(b))");
+      const expired=go.disabled && !t.armed() && !t.getWorld();
+      state="pause";
+      select("ant_nest");
+      const pending=go.disabled;
+      select("mvp_arena");
+      release(Response.json(null));
+      await new Promise(resolve=>setTimeout(resolve,30));
+      return {unavailable,closed,expired,pending,back:!go.disabled};
+    } finally {
+      window.fetch=original;
+      document.querySelector("#sd-close").click();
+    }
   });
-  await page.keyboard.press("Escape");
+  assert.deepEqual(blocked,{unavailable:true,closed:true,expired:true,pending:true,back:true});
   const entry = await page.evaluate(async () => {
     const t = window.__wbTest, c = t.st("wb-test");
     t.openSpecialDungeons(c.id, undefined, () => null);
     document.querySelector('#sd-list .stg-card[data-stage="ant_nest"]').click();
     for (let i = 0; i < 100 && !document.querySelector("#sd-detail .wb-head"); i++) await new Promise(r => setTimeout(r, 50));
-    document.querySelector('[data-nest="world"]').click();
+    if (document.querySelector("[data-nest]") || document.querySelector("#sd-go").disabled ||
+        document.querySelector("#sd-detail .stg-banner-text b").textContent !== "螞蟻地獄")
+      throw Error("Ant Hell should have one direct departure");
     const note = document.querySelector('#sd-detail [data-out="nest"]').textContent;
     const card = document.querySelector('#sd-detail .stg-boss[data-mob="maya"] small').textContent;
     const rules = document.querySelector('#sd-detail [data-nest-rules]').textContent;
     if (!rules.includes("蟻后登場起算 10 分鐘")) throw Error("Incorrect world hunt duration: " + rules);
-    if (!rules.includes("全服最後一擊") || !rules.includes("世界王參與獎") || !rules.includes("蟻后寵物蛋")) throw Error("Missing world reward rules");
+    if (/Tiara|Crown|Safety Ring|蟻后寵物蛋|蟻后卡片/.test(rules)) throw Error("Rewards leaked into the rules");
+    const prizes = document.querySelector("#sd-detail .wb-prizes");
+    if (prizes?.previousElementSibling?.textContent !== "獎品") throw Error("Missing Ant Hell rewards section");
+    const items = [...prizes.querySelectorAll("[data-prize]")];
+    if (items.map(el => el.textContent).join() !== "本場寶箱,蟻后寵物蛋,后冠,王冠,防禦戒指,蟻后卡片")
+      throw Error("Unexpected prizes: " + prizes.textContent);
+    await Promise.all(items.map(el => el.querySelector("img").decode()));
+    const sources = prizes.querySelector("dl").textContent;
+    if (!/鑽地掉落.*10%.*T4.*參與獎.*蟻后寵物蛋.*已持有.*全服最後一擊.*蟻后卡片 10%.*聖物.*30%/.test(sources))
+      throw Error("Missing world reward details: " + sources);
     document.querySelector("#sd-go").click();
     let w = null;
     for (let i = 0; i < 400 && !(w = t.getWorld())?.stageId?.startsWith("ant_nest"); i++) await new Promise(r => setTimeout(r, 50));
@@ -137,16 +174,15 @@ try {
     const locked = { speed: t.speed(), pace: w.difficulty.pace, button: speedButton };
     const state = { note, card, rules, locked, dialog, stage: w?.stageId, armed: t.armed(),
       difficulty: { count: o.count, hp: o.hp, damage: o.damage, speed: o.speed, events: o.events, easy: o.easy ?? 0, pace: o.pace ?? 1, bank: o.bank } };
-    // The world layout: start in the middle chamber, a dense 30 s warm-up, the queen there at 0:30.
+    // The queen must spawn on the first tick in the middle chamber.
     const cell = t.cell(), at = ([x, y]) => ({ x: (x + .5) * cell, y: (y + .5) * cell });
     const start = at(w.script.start), mvp = at(w.script.mvpAt);
     state.layout = { start: w.script.start, mvpAt: w.script.mvpAt, bossAt: w.script.bosses[0].t,
       fromStart: Math.round(Math.hypot(w.player.x - start.x, w.player.y - start.y)),
       mapCentre: Math.round(Math.hypot(w.player.x - 150 * cell, w.player.y - 150 * cell) / cell) };
     w.god = true;
-    t.run(w, 200);
-    state.warmup = { ants: w.enemies.filter(e => !e.dead && !e.def.boss).length, eliteEvery: w.eliteEvery };
-    w.time = 29.5; t.run(w, 20);
+    t.run(w, 1);
+    state.eliteEvery = w.eliteEvery;
     const maya = w.bosses.find(b => b.def.id === "maya");
     state.queen = maya ? { at: Math.round(w.time), fromSpot: Math.round(Math.hypot(maya.x - mvp.x, maya.y - mvp.y)), scale: maya.def.scale, radius: maya.def.radius,
       fromPlayer: Math.round(Math.hypot(maya.x - w.player.x, maya.y - w.player.y)), hud: !!document.querySelector("#wb-hud") } : null;
@@ -156,31 +192,24 @@ try {
     t.close();
     return state;
   });
-  if (!panel.head?.includes("蟻后出現中") || !panel.enabled || !panel.active || !panel.practiceDialog || panel.practiceArmed)
-    throw Error("World boss panel: " + JSON.stringify(panel));
   const d = entry.difficulty;
   if (entry.dialog || entry.stage !== "ant_nest" || !entry.armed || !entry.note.includes("固定標準難度")
     || [d.count, d.hp, d.damage, d.speed, d.events].some(v => v !== 1) || d.pace !== 2 || d.easy !== 0 || d.bank !== 1
-    || !entry.note.includes("2 倍速") || !entry.card.includes("0:30") || !entry.rules.includes("Tiara") || entry.rules.includes("不掉裝備") || entry.locked.speed !== 2 || entry.locked.pace !== 2 || entry.locked.button)
+    || !entry.note.includes("2 倍速") || !entry.card.includes("0:00") || !entry.rules.includes("鑽地回滿") || entry.locked.speed !== 2 || entry.locked.pace !== 2 || entry.locked.button)
     throw Error("World boss entry did not start at the standard difficulty: " + JSON.stringify(entry));
-  console.log("Panel:", JSON.stringify(panel));
+  console.log("Blocked states:", JSON.stringify(blocked));
   const L = entry.layout, Q = entry.queen;
-  if (L.bossAt !== 30 || L.fromStart > 64 || L.mapCentre > 20 || !Q || Q.fromSpot > 120 || Q.scale !== 2 || Q.radius !== 72 || !Q.hud)
+  if (L.bossAt !== 0 || L.fromStart > 64 || L.mapCentre > 20 || !Q || Q.fromSpot > 120 || Q.scale !== 2 || Q.radius !== 72 || !Q.hud)
     throw Error("World layout: " + JSON.stringify({ L, Q }));
-  // 10 s at full speed (5 a second) fills the field; elites every 15 s; waves go on after the queen.
-  if (entry.warmup.ants < 35 || entry.warmup.eliteEvery !== 15 || entry.afterQueen < 15)
-    throw Error("World warm-up: " + JSON.stringify({ warmup: entry.warmup, afterQueen: entry.afterQueen }));
+  if (entry.eliteEvery !== 15 || entry.afterQueen < 15)
+    throw Error("The ant waves stopped during the hunt");
   console.log("Entry:", JSON.stringify(entry));
 
   // The armed run belongs to the next Ant Nest battle.
   const fight = await page.evaluate(async () => {
     const t = window.__wbTest, c = t.st("wb-test");
     await t.armWorld(c);
-    await t.start(c, undefined, { ...t.An, bank: 1 }, "ant_nest");
-    const w = t.getWorld(); await w.world3d.whenReady(); w.god = true;
-    const [x, y] = w.walk.nearestWalkable(w.player.x + 120, w.player.y + 120);
-    const maya = w.spawnBoss("maya", x, y);
-    t.run(w, 2);
+    const {w, maya}=await t.battle(c);
     if (!document.querySelector("#wb-hud")) throw Error("World boss HUD did not mount");
     if (maya.hpFloor !== 1) throw Error("Maya can die in a world boss run");
     // Half her bar is 500 points; emptying it makes her burrow and come back for a bonus.
@@ -227,11 +256,10 @@ try {
     const t = window.__wbTest, w = t.getWorld(), run = t.wbRun(), maya = w.bosses.find(b => b.def.id === "maya");
     // Counted from her arrival in game time (the solo run plays at 2x, so more has passed by now).
     const clock = { left: run.left(), total: run.left() + w.time - maya.bornAt, mvp: w.mvpUntil - w.time };
-    // The 30-second warm-up is additional. Crossing the old five-minute cutoff
-    // and the practice stage's 600-second limit must not end the world hunt.
+    // The ten minutes start immediately.
     w.time += run.left() - 300;
     t.play(w, 2);
-    if (run.finishing || run.ended || run.left() < 299 || w.script.runLength !== 630)
+    if (run.finishing || run.ended || run.left() < 299 || w.script.runLength !== 600)
       throw Error("The hunt did not continue past five minutes");
     w.time += run.left() - .2;
     t.play(w, 10);
@@ -497,22 +525,20 @@ try {
   assert.deepEqual(card,{name:"蟻后卡片",size:[300,400],tier:4,chance:.10,hits:[1230,2220,650,0],noSource:10,unblocked:10});
   console.log("Maya counter:",JSON.stringify(card));
 
-  // A battle that is not at the standard difficulty (a resumed practice save, say)
-  // does not take the armed run: it is practice, and nothing is reported.
+  // A legacy save with custom difficulty cannot claim a world hunt.
   const custom = await page.evaluate(async () => {
     const t = window.__wbTest, c = t.st("wb-test");
     await t.armWorld(c);
     await t.start(c, undefined, { ...t.An, hp: 2, bank: 1 }, "ant_nest");
     const w = t.getWorld(); await w.world3d.whenReady(); w.god = true;
-    const [x, y] = w.walk.nearestWalkable(w.player.x + 120, w.player.y + 120);
-    const maya = w.spawnBoss("maya", x, y);
     t.run(w, 4);
+    const maya=w.bosses.find(b=>b.def.id==="maya");
     const state = { hud: !!document.querySelector("#wb-hud"), armed: t.armed(), floor: maya.hpFloor ?? 0, run: !!t.wbRun() };
     t.close();
     return state;
   });
   if (custom.hud || custom.armed || custom.floor || custom.run) throw Error("A non-standard battle became a world run: " + JSON.stringify(custom));
-  // Practice keeps its two minutes of ants and its start in the widest chamber.
+  // Preserve the old layout for saved local battles.
   const practice = await page.evaluate(async () => {
     const t = window.__wbTest, c = t.st("wb-test");
     await t.start(c, undefined, { ...t.An }, "ant_nest");

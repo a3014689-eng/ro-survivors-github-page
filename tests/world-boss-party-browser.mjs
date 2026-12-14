@@ -1,7 +1,7 @@
 // The world boss as a party of two at the south gate, against a local battle
 // service whose world boss is always open. The leader sets the hunt as the party's
 // trip at the Special Dungeon (a member cannot); both start mid-map with Maya at
-// 0:30 at the fixed standard difficulty and 2x speed. Each player scores only the damage they
+// entry at the fixed standard difficulty and 2x speed. Each player scores only the damage they
 // dealt, under their own player id; the host decides her burrows (the party
 // shares the bonus) and the end of the run, and both get their own result.
 //
@@ -71,13 +71,14 @@ async function enterTown(person){
   await person.page.locator("#loading").waitFor({state:"hidden",timeout:120000});await person.page.locator("#town-party").waitFor();
 }
 async function openPartyUI(person){if(!await person.page.locator(".standalone-party").isVisible())await person.page.locator("#town-party").click();await person.page.locator(".standalone-party").waitFor();}
-// Talks to the Special Dungeon NPC, picks Ant Nest in world boss mode and presses Enter.
+// Talks to the Special Dungeon NPC, picks Ant Hell and sets the target directly.
 async function enterWorldBoss(person){
   await person.page.evaluate(()=>window.__wbParty.talk("event"));
   await person.page.locator('#sd-list .stg-card[data-stage="ant_nest"]').click();
   await person.page.locator("#sd-detail .wb-head").waitFor({timeout:15000});
   const note=await person.page.locator('#sd-detail [data-out="nest"]').textContent();
-  await person.page.locator('[data-nest="world"]').click();
+  assert.equal(await person.page.locator("[data-nest]").count(),0);
+  assert.equal(await person.page.locator("#sd-go").textContent(),"設為隊伍目標");
   await person.page.locator("#sd-go").click();
   return note;
 }
@@ -106,13 +107,14 @@ try{
 
   // A member cannot set the trip; the leader's Enter makes the hunt the party's trip.
   await enterWorldBoss(member);
+  await member.page.locator("#npc-text").filter({hasText:"由隊長"}).waitFor();
   report.memberSays=await member.page.locator("#npc-text").textContent();
   assert.match(report.memberSays,/由隊長在特殊副本設定世界王討伐/);
   await member.page.keyboard.press("Escape");
   if(await member.page.locator("#sd-close").isVisible())await member.page.locator("#sd-close").click();
   await member.page.locator("#special-dungeons").waitFor({state:"hidden"});
   report.leaderNote=await enterWorldBoss(leader);
-  assert.match(report.leaderNote,/組隊時：由隊長按「進入」/);
+  assert.match(report.leaderNote,/由隊長設定隊伍目標/);
   for(const p of [leader,member]){
     await p.page.waitForFunction(()=>document.querySelector('.standalone-party .party-trip-text')?.textContent.includes("世界王討伐：蟻后"),null,{timeout:15000});
   }
@@ -139,10 +141,9 @@ try{
       window.__wbParty.setSpeed(3);
       return{world:o.world,start:w.script.start,bossAt:w.script.bosses[0].t,standard:[o.count,o.hp,o.damage,o.speed,o.events].every(v=>v===1),
         speeds:[initial,afterSlow,window.__wbParty.speed(),o.pace],speedButton:!!document.querySelector('[data-battle-control="speed"]')};})));
-    for(const layout of report.layout)assert.deepEqual(layout,{world:1,start:[150,136],bossAt:30,standard:true,speeds:[2,2,2,2],speedButton:false},"world layout on both: "+JSON.stringify(report.layout));
+    for(const layout of report.layout)assert.deepEqual(layout,{world:1,start:[150,136],bossAt:0,standard:true,speeds:[2,2,2,2],speedButton:false},"world layout on both: "+JSON.stringify(report.layout));
 
-    // Maya arrives at 0:30 on the host; the member's copy follows over the network.
-    await run(host,()=>{const w=window.__wbParty.world();w.time=Math.max(w.time,29.5);});
+    // No warm-up or test clock jump. Each replica receives the opening boss.
     for(const p of [host,mate])await p.page.waitForFunction(()=>!!window.__wbParty.maya()&&!!window.__wbParty.run()&&!!document.querySelector("#wb-hud"),null,{timeout:20000});
     return [host,mate];
   }

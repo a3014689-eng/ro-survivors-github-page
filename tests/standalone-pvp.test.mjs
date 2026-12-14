@@ -48,7 +48,7 @@ test('PVP requires four ready players, separates both captains, arenas, loot and
  c.send({t:'run',d:{k:'over',win:true}});await f.barrier(c);assert.equal(f.room.phase,'running');
 });
 
-test('ten kills arrive exactly three seconds later with fixed strength, replay safely and survive captain handoff',async t=>{
+test('ten kills arrive exactly three seconds later with compounding strength, replay safely and survive captain handoff',async t=>{
  const f=await fixture(t),[a,b,c,d]=f.peers;await f.start();
  const kills=Array.from({length:10},(_,i)=>({nid:i+1,monster}));
  b.send({t:'pvpKills',kills});await b.wait(m=>m.t==='error'&&m.error==='host_only');assert.equal(f.room.pvp.view().teams[0].kills,0);
@@ -61,9 +61,9 @@ test('ten kills arrive exactly three seconds later with fixed strength, replay s
  f.advance(1000);assert.deepEqual((await d.wait(m=>m.t==='pvpWave')).d,wave);
  assert.equal(a.messages.some(m=>m.t==='runHost'),false);
  d.send({t:'pvpAck',id:wave.id});await f.barrier(d);assert.equal(f.room.pvp.view().teams[1].waves.length,0);
- // Killing a sent monster returns it at the same one-time bonus.
+ // Killing a sent monster compounds its current HP/attack again.
  d.send({t:'pvpKills',kills:[{nid:20,monster:wave.monsters[0]}]});await d.wait(m=>m.t==='pvpKillsAck');f.advance(3000);
- assert.equal((await a.wait(m=>m.t==='pvpWave')).d.monsters[0].hp,125);
+ assert.ok(Math.abs((await a.wait(m=>m.t==='pvpWave')).d.monsters[0].hp-121)<1e-8);
 });
 
 test('the server settles at 600 seconds, ranks survivors before kills, freezes scores and replays the final result',async t=>{
@@ -139,7 +139,7 @@ test('background captains hand their arena only to a teammate, without crossing 
  assert.equal(f.room.hosts[0],2);assert.equal(f.room.hosts[1],4);
  assert.equal(a.messages.some(m=>m.t==='runHost'&&m.mid===4),false);
  b.send({t:'pvpKills',kills:[{nid:70,monster}]});await b.wait(m=>m.t==='pvpKillsAck');f.advance(3000);
- const wave=await d.wait(m=>m.t==='pvpWave');assert.equal(wave.d.monsters[0].hp,125);
+ const wave=await d.wait(m=>m.t==='pvpWave');assert.ok(Math.abs(wave.d.monsters[0].hp-110)<1e-8);
  assert.equal(c.messages.some(m=>m.t==='pvpWave'),false);
 });
 

@@ -54,6 +54,9 @@ runs:
     - name: Run one-player-per-team PvP browser tests
       shell: bash
       run: node tests/standalone-pvp-browser.mjs --duel
+    - name: Verify ten-second shared PvP chests and native gold costs
+      shell: bash
+      run: node tests/standalone-pvp-timed-chests-browser.mjs
     - name: Run character equipment PvP browser tests
       shell: bash
       run: node tests/standalone-pvp-character-browser.mjs

@@ -1,8 +1,5 @@
-// Ant Hell: Maya's floor (anthell02), the first world boss. Phase one of the
-// world boss is "Ant Nest Practice" (巢穴練習), a local run from the special
-// dungeon NPC: same map, same queen and her three phases, driven by her own HP
-// instead of a server-wide pool. Practice awards normal EXP and a chance at
-// Maya's pet egg, with no gear, cards or world boss rewards.
+// Ant Hell (anthell02). New hunts use the shared world boss. The local stage
+// remains available to the save loader for runs started before this change.
 // Design: docs/world-boss-design.md.
 
 import { WORLD_BOSS_RUN_SECS } from "./standalone-world-boss-protocol.js";
@@ -13,7 +10,7 @@ export const ANT_NEST_STAGE = "ant_nest";
 // (ill_maya). Naming it in Maya's definition also makes the stage preload it.
 export const MAYA_ENRAGED_SPRITE = "maya_enraged";
 
-// Only practice rolls the ordinary pet chance. A world hunt has a separate
+// Only old local saves use the ordinary pet roll. World hunts have a separate
 // participation reward after both the shared pool and the local queen fall.
 export const MAYA_PET = Object.freeze({
   // Maya's 165 px frames at 60% match the 99 px Evil Snake Lord companion.
@@ -22,15 +19,6 @@ export const MAYA_PET = Object.freeze({
   canDrop(game, queen) {
     return game.localStageLoot && game.stageId === ANT_NEST_STAGE && !game.coop
       && !queen.wbInit && game.difficulty?.world !== 1 && queen.def.boss === "mvp";
-  },
-  practiceHint(text) {
-    return text(
-      "Derrota a Maya en la Práctica del nido para obtener su huevo (1 % de probabilidad base).",
-      "Defeat Maya in Ant Nest Practice for a 1% base chance to find her pet egg.",
-      "在「巢穴練習」擊敗蟻后，有 1% 基礎機率掉落蟻后寵物蛋。",
-      "Derrote Maya no Treino do Ninho para ter 1% de chance base de obter o ovo dela.",
-      "「巣の練習」でマヤーを倒すと、基本確率1%でマヤーの卵をドロップします。"
-    );
   },
   worldHint(text) {
     return text(
@@ -42,7 +30,7 @@ export const MAYA_PET = Object.freeze({
     );
   },
   hint(text) {
-    return MAYA_PET.practiceHint(text) + " " + MAYA_PET.worldHint(text);
+    return text("Nido de hormigas", "Ant Hell", "螞蟻地獄", "Formigueiro Infernal", "蟻地獄") + " · " + MAYA_PET.worldHint(text);
   },
   lines(text) {
     return {
@@ -83,8 +71,7 @@ export const ANT_HELL_MOB_LEVELS = Object.freeze({
   andre: 44, piere: 45, deniro: 45, vitata: 46, giearth: 47, soldier_andre: 48, ant_egg: 44,
 });
 
-// Workers first, then the guards; the queen arrives at 2:00 and the waves thin
-// out around her so the fight stays about her.
+// The old local stage retains its original spawn schedule for suspended runs.
 export const ANT_HELL_WAVES = Object.freeze([
   { from: 0, to: 60, pool: ["andre", "piere", "deniro"], perSecond: 1.4, maxAlive: 60 },
   { from: 60, to: 120, pool: ["andre", "piere", "deniro", "vitata", "giearth"], perSecond: 2.4, maxAlive: 110 },
@@ -106,24 +93,14 @@ export const ANT_NEST_SCRIPT = {
   bossHp: { maya: Math.round(32e5 / .95) }, gemExp: 1.3,
 };
 
-// A world boss run is about the queen, but a fresh character starts at level 1:
-// it needs a short, dense warm-up to pick up skills, and fodder and chests for
-// the rest of the run. So in a world run (practice is unchanged):
-// - the ants come at full speed from the start (no half-speed opening), many and
-//   weak (mobHp), and the queen arrives at 0:30;
-// - spawning goes on after she arrives (keepWaves), at a calmer rate;
-// - an elite, which drops a chest, every 15 s (eliteEvery) instead of from 0:45.
-// The player starts in the middle of the map, the large chamber whose south edge
-// is the map centre (collision cells; the centre itself is the mouth of a narrow
-// passage), and she emerges in the same chamber.
-const MAYA_WARMUP_SECS = 30;
+// Start in the central chamber with Maya already on the first spawn tick.
+// The guards and elites keep spawning throughout the hunt.
 export const ANT_NEST_WORLD_WAVES = Object.freeze([
-  { from: 0, to: MAYA_WARMUP_SECS, pool: ["andre", "piere", "deniro"], perSecond: 5, maxAlive: 90 },
-  { from: MAYA_WARMUP_SECS, to: 1e9, pool: ["andre", "piere", "deniro", "giearth", "vitata", "soldier_andre"], perSecond: 2.5, maxAlive: 60 },
+  { from: 0, to: 1e9, pool: ["andre", "deniro", "giearth", "vitata", "soldier_andre"], perSecond: 2.5, maxAlive: 60 },
 ].map(wave => Object.freeze({ ...wave, pool: Object.freeze(wave.pool) })));
 export const ANT_NEST_WORLD_LAYOUT = Object.freeze({
-  runLength: MAYA_WARMUP_SECS + WORLD_BOSS_RUN_SECS,
-  start: Object.freeze([150, 136]), mvpAt: Object.freeze([162, 135]), bosses: Object.freeze([{ t: MAYA_WARMUP_SECS, id: "maya" }]),
+  runLength: WORLD_BOSS_RUN_SECS,
+  start: Object.freeze([150, 136]), mvpAt: Object.freeze([162, 135]), bosses: Object.freeze([{ t: 0, id: "maya" }]),
   waves: ANT_NEST_WORLD_WAVES, mobHp: .35, fullStart: true, keepWaves: true, eliteEvery: 15, worldRun: true,
 });
 
@@ -184,17 +161,11 @@ export function mayaEggSpots(x, y, count, random) {
   });
 }
 
-// Entering the practice: only solo for now. Party play comes with the world
-// boss server (phase two).
-export function antNestBlock(inParty) {
-  return inParty ? "巢穴練習目前只能單人進行，請先離開隊伍。" : null;
-}
-
 // Text for the stage, its monsters and the queen's skills. The game's keys are
 // its Spanish source strings.
 export const ANT_HELL_TEXT = Object.freeze({
   "zh-TW": Object.freeze({
-    "Nido de hormigas": "螞蟻地獄", "Práctica del nido": "巢穴練習", "Práctica del nido: Maya": "巢穴練習：蟻后",
+    "Nido de hormigas": "螞蟻地獄",
     Maya: "蟻后", Andre: "工蟻", Piere: "皮爾", Deniro: "迪尼羅", Vitata: "維塔塔", Giearth: "吉爾斯",
     "Soldier Andre": "兵蟻", "Ant Egg": "蟻卵",
     "Mandíbulas de la reina": "女王之顎", "Temblor del hormiguero": "天地震動", "Asalto subterráneo": "地底突襲",
@@ -202,21 +173,21 @@ export const ANT_HELL_TEXT = Object.freeze({
     "Época de puesta": "產卵期", "Furia de la reina": "狂怒女王",
   }),
   en: Object.freeze({
-    "Nido de hormigas": "Ant Hell", "Práctica del nido": "Ant Nest Practice", "Práctica del nido: Maya": "Ant Nest Practice: Maya",
+    "Nido de hormigas": "Ant Hell",
     "Soldier Andre": "Soldier Andre", "Ant Egg": "Ant Egg",
     "Mandíbulas de la reina": "Queen's Jaws", "Temblor del hormiguero": "Nest Tremor", "Asalto subterráneo": "Underground Assault",
     "¡Soldados, a mí!": "Soldiers, to me!", "Puesta de huevos": "Egg Laying", "Carga de la reina": "Queen's Charge",
     "Época de puesta": "Laying Season", "Furia de la reina": "Queen's Fury",
   }),
   "pt-BR": Object.freeze({
-    "Nido de hormigas": "Formigueiro Infernal", "Práctica del nido": "Treino do Ninho", "Práctica del nido: Maya": "Treino do Ninho: Maya",
+    "Nido de hormigas": "Formigueiro Infernal",
     "Soldier Andre": "Andre Soldado", "Ant Egg": "Ovo de Formiga",
     "Mandíbulas de la reina": "Mandíbulas da Rainha", "Temblor del hormiguero": "Tremor do Formigueiro", "Asalto subterráneo": "Ataque Subterrâneo",
     "¡Soldados, a mí!": "Soldados, comigo!", "Puesta de huevos": "Postura de Ovos", "Carga de la reina": "Investida da Rainha",
     "Época de puesta": "Época de Postura", "Furia de la reina": "Fúria da Rainha",
   }),
   ja: Object.freeze({
-    "Nido de hormigas": "蟻地獄", "Práctica del nido": "巣の練習", "Práctica del nido: Maya": "巣の練習：マヤー",
+    "Nido de hormigas": "蟻地獄",
     Maya: "マヤー", Andre: "アンドレ", Piere: "ピエール", Deniro: "デニーロ", Vitata: "ヴィタタ", Giearth: "ギアース",
     "Soldier Andre": "ソルジャーアンドレ", "Ant Egg": "蟻の卵",
     "Mandíbulas de la reina": "女王の顎", "Temblor del hormiguero": "巣の震動", "Asalto subterráneo": "地中強襲",

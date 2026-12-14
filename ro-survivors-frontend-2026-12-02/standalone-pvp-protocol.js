@@ -13,11 +13,14 @@ export const pvpFormat = room => `${pvpTeamSize(room)} vs ${pvpTeamSize(room)}`;
 export const PVP_SECONDS = 600;
 export const PVP_DELAY_MS = 3000;
 export const PVP_ELIMINATION_DELAY_MS = 300;
-export const PVP_RULES_VERSION = 2;
-export const PVP_CAPABILITY = "pvp-orc-v2";
+export const PVP_RULES_VERSION = 3;
+export const PVP_CAPABILITY = "pvp-orc-v3";
 export const PVP_MAP_NAME = "獸人村";
-export const PVP_FORWARD_HP = 1.25;
-export const PVP_FORWARD_DAMAGE = 1.1;
+export const PVP_FORWARD_HP = 1.1;
+export const PVP_FORWARD_DAMAGE = 1.05;
+export const PVP_CHEST_SECONDS = 10;
+export const PVP_TIMED_CHEST_LIMIT = Math.ceil(PVP_SECONDS/PVP_CHEST_SECONDS)-1;
+export const PVP_TIMED_CHEST_VALUE = 1;
 export const PVP_TRIP = Object.freeze({stage:"orc_village",diff:Object.freeze({count:1,damage:1,hp:1,speed:1,events:1,pace:1})});
 export const PVP_STATS = Object.freeze(["hp","damage","speed","def","mdef"]);
 const stat = n => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 1e12;
@@ -35,7 +38,8 @@ export function validPvpMonster(value) {
 }
 export function forwardedPvpMonster(value) {
   const base=Object.fromEntries(PVP_STATS.map(key=>[key,(value.base??value)[key]]));
-  return {id:value.id,...base,hp:Math.min(1e12,base.hp*PVP_FORWARD_HP),damage:Math.min(1e12,base.damage*PVP_FORWARD_DAMAGE),base};
+  // Keep lineage, but amplify current strength on every trip, not the first base.
+  return {id:value.id,...Object.fromEntries(PVP_STATS.map(key=>[key,value[key]])),hp:Math.min(1e12,value.hp*PVP_FORWARD_HP),damage:Math.min(1e12,value.damage*PVP_FORWARD_DAMAGE),base};
 }
 export const currentPvpRoom=room=>room?.mode!=="pvp"||room.pvpRulesVersion===PVP_RULES_VERSION&&room.trip?.stage===PVP_TRIP.stage;
 export function applyPvpMonster(enemy, value) {
