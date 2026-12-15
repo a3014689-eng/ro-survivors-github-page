@@ -1,7 +1,7 @@
 // World boss (phase two) in the real game against a local battle service whose
 // world boss is always open: the special dungeon shows the shared pool, a world
 // run reports hunt points, the queen burrows instead of dying, her phases follow
-// the shared pool. A run ends ten minutes after she arrives, with her burrowing
+// the shared pool. A run ends fifteen game minutes after she arrives, with her burrowing
 // away and a result screen; she also leaves when the event runs out; she dies
 // as soon as everyone has beaten her; and the others' happenings show in battle.
 // node tests/world-boss-browser.mjs
@@ -87,20 +87,24 @@ try {
     const hud = mountWorldBossHud(run, (es,en,zh)=>zh);
     try {
       run.add(100);
-      const messages = [];
+      const messages = [], deferred = [];
       for (let i=0; i<6; i++) {
         if (i===4) run.retryAt=0;
         await run.flush();
         messages.push(document.querySelector("#wb-hud .wb-off")?.textContent ?? "");
+        if (i >= 4) deferred.push(run.deferred);
       }
-      return messages;
+      return { messages, deferred, sent: run.sent };
     } finally { hud.remove(); }
   });
-  assert.match(sync[0], /連線中斷/);
-  assert.match(sync[1], /請求逾時/);
-  assert.match(sync[2], /世界王服務暫時無法使用/);
-  assert.match(sync[3], /伺服器限流.*0:10.*重試/);
-  assert.deepEqual(sync.slice(4), ["討伐點待補送 30", ""]);
+  assert.match(sync.messages[0], /連線中斷/);
+  assert.match(sync.messages[1], /請求逾時/);
+  assert.match(sync.messages[2], /世界王服務暫時無法使用/);
+  assert.match(sync.messages[3], /伺服器限流.*0:10.*重試/);
+  assert.doesNotMatch(sync.messages.join(" "), /待確認|待補送/);
+  assert.deepEqual(sync.messages.slice(4), ["", ""]);
+  assert.deepEqual(sync.deferred, [30, 0]);
+  assert.equal(sync.sent, 100);
 
   // The single-player fountain plaza opens the Special Dungeon without a party
   // getter. No mode choice, local practice launch, or service request.
@@ -179,7 +183,7 @@ try {
     const note = document.querySelector('#sd-detail [data-out="nest"]').textContent;
     const card = document.querySelector('#sd-detail .stg-boss[data-mob="maya"] small').textContent;
     const rules = document.querySelector('#sd-detail [data-nest-rules]').textContent;
-    if (!rules.includes("蟻后登場起算 10 分鐘")) throw Error("Incorrect world hunt duration: " + rules);
+    if (!rules.includes("蟻后登場起算 15 分鐘")) throw Error("Incorrect world hunt duration: " + rules);
     if (/Tiara|Crown|Safety Ring|蟻后寵物蛋|蟻后卡片/.test(rules)) throw Error("Rewards leaked into the rules");
     const prizes = document.querySelector("#sd-detail .wb-prizes");
     if (prizes?.previousElementSibling?.textContent !== "獎品") throw Error("Missing Ant Hell rewards section");
@@ -282,17 +286,17 @@ try {
   const burrowFeed = boss.view().event.feed.filter(entry => entry.type === "burrow").map(entry => entry.name);
   if (!burrowFeed.includes("世界王測試")) throw Error("The burrow did not reach the event feed: " + JSON.stringify(boss.view().event.feed));
 
-  // Ten minutes after she arrived the run is over: she burrows away, the last
+  // Fifteen game minutes after she arrived the run is over: she burrows away, the last
   // points go out and the result screen shows this run's points and rank.
   const timeUp = await page.evaluate(async () => {
     const t = window.__wbTest, w = t.getWorld(), run = t.wbRun(), maya = w.bosses.find(b => b.def.id === "maya");
     // Counted from her arrival in game time (the solo run plays at 2x, so more has passed by now).
     const clock = { left: run.left(), total: run.left() + w.time - maya.bornAt, mvp: w.mvpUntil - w.time };
-    // The ten minutes start immediately.
+    // Cross the old ten-minute limit with five game minutes left.
     w.time += run.left() - 300;
     t.play(w, 2);
-    if (run.finishing || run.ended || run.left() < 299 || w.script.runLength !== 600)
-      throw Error("The hunt did not continue past five minutes");
+    if (run.finishing || run.ended || run.left() < 299 || w.script.runLength !== 900)
+      throw Error("The hunt did not continue past ten minutes");
     w.time += run.left() - .2;
     t.play(w, 10);
     await run.finishing;
@@ -306,11 +310,11 @@ try {
     t.close();
     return state;
   });
-  if (Math.abs(timeUp.clock.total - 600) > 1 || timeUp.clock.left <= 0 || Math.abs(timeUp.clock.mvp - timeUp.clock.left - .5) > .1)
-    throw Error("The run clock is not ten minutes: " + JSON.stringify(timeUp.clock));
+  if (Math.abs(timeUp.clock.total - 900) > 1 || timeUp.clock.left <= 0 || Math.abs(timeUp.clock.mvp - timeUp.clock.left - .5) > .1)
+    throw Error("The run clock is not fifteen minutes: " + JSON.stringify(timeUp.clock));
   if (!timeUp.leaving.hidden || !timeUp.leaving.removed || timeUp.leaving.dead || timeUp.leaving.meteors || timeUp.over !== "over" || timeUp.ended !== "time" || !timeUp.visible
     || timeUp.hud || timeUp.title !== "討伐結束" || !timeUp.result.includes("本場時間到") || !timeUp.result.includes("本場討伐點") || !timeUp.result.includes("#1"))
-    throw Error("Ten minutes did not end the run: " + JSON.stringify(timeUp));
+    throw Error("Fifteen minutes did not end the run: " + JSON.stringify(timeUp));
   console.log("Time up:", JSON.stringify(timeUp));
   assert.doesNotMatch(timeUp.result, /貢獻獎/);
 
@@ -450,7 +454,7 @@ try {
       const prior = new Set(t.Pt().inventory.map(i => i.uid));
       r.add(100);
       if(item===4146){
-        // Final points make the kill at the exact ten-minute boundary.
+        // Final points make the kill at the exact fifteen-minute boundary.
         w.time+=r.left();
         t.play(w,1);
         await r.finishing;

@@ -387,19 +387,13 @@ function reportProblem(error, text) {
 }
 
 function reportStatus(run, text) {
-  if (run.replaced || run.finished || run.over()) return "";
+  if (!run.error || run.replaced || run.finished || run.over()) return "";
   if (run.error === "rejected") return reportProblem(run.error, text);
-  if (run.error) {
-    const wait = run.retryAt - Date.now();
-    const retry = wait > 0
-      ? text("Reintento en {t}", "Retry in {t}", "{t} 後重試", "Nova tentativa em {t}", "{t} 後に再試行").replace("{t}", clock(wait))
-      : text("Reintentando", "Retrying", "正在重試", "Tentando novamente", "再試行中");
-    const queued = run.outstanding >= 1
-      ? " · " + text("Sin confirmar", "Unconfirmed", "待確認", "Sem confirmação", "確認待ち") + " " + format(run.outstanding) : "";
-    return reportProblem(run.error, text) + " · " + retry + queued;
-  }
-  if (run.deferred >= 1) return text("Puntos pendientes", "Points queued", "討伐點待補送", "Pontos pendentes", "送信待ちポイント") + " " + format(run.deferred);
-  return "";
+  const wait = run.retryAt - Date.now();
+  const retry = wait > 0
+    ? text("Reintento en {t}", "Retry in {t}", "{t} 後重試", "Nova tentativa em {t}", "{t} 後に再試行").replace("{t}", clock(wait))
+    : text("Reintentando", "Retrying", "正在重試", "Tentando novamente", "再試行中");
+  return reportProblem(run.error, text) + " · " + retry;
 }
 
 // Battle HUD: the shared pool under the boss bar, this run's time and the event

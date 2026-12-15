@@ -30,7 +30,7 @@ test("Ant Hell is a special dungeon, not an expedition stage or Ms008 boss", () 
   // The old schedule is retained for suspended local runs only.
   assert.deepEqual(ANT_NEST_SCRIPT.bosses, [{ t: 120, id: "maya" }]);
   assert.deepEqual(ANT_NEST_WORLD_LAYOUT.bosses, [{ t: 0, id: "maya" }]);
-  assert.equal(ANT_NEST_WORLD_LAYOUT.runLength, 600);
+  assert.equal(ANT_NEST_WORLD_LAYOUT.runLength, 900);
   assert.equal(ANT_NEST_WORLD_LAYOUT.waves[0].from, 0);
   assert.equal(ANT_NEST_WORLD_LAYOUT.keepWaves, true);
   assert.equal(ANT_NEST_SCRIPT.map, "anthell02");

@@ -7,18 +7,16 @@
 export const WORLD_BOSS_POINTS_PER_BAR = 1000;
 // When her bar empties she burrows, comes back at full HP, and this is added.
 export const WORLD_BOSS_BURROW_BONUS = 200;
-// Points one player may add per second of real time, across all their tabs and
-// runs, plus a small reserve (five seconds and two burrows). Above that a report is
-// cut, not refused: no anti-cheat beyond plausibility.
-export const WORLD_BOSS_MAX_POINTS_PER_SEC = 120;
-export const WORLD_BOSS_RESERVE = 5 * 120 + 2 * 200;
+// One player's budget refills in real time across all tabs and runs.
+// Keep the burst cap independent of the refill rate.
+export const WORLD_BOSS_MAX_POINTS_PER_SEC = 220;
+export const WORLD_BOSS_RESERVE = 1000;
 // Who reports: an anonymous id per browser profile now; accounts later. The
 // service turns {kind, id} into its player key ("anon:…", "account:…").
 export const WORLD_BOSS_KINDS = Object.freeze(["anon", "account"]);
 export const WORLD_BOSS_REPORT_SECS = 2;
-// One world run lasts this long from the queen's arrival; then she burrows away
-// and the run is settled. Another run can start straight away.
-export const WORLD_BOSS_RUN_SECS = 10 * 60;
+// Personal countdown in game seconds. The shared hunt uses a separate real-time clock.
+export const WORLD_BOSS_RUN_SECS = 15 * 60;
 // Solo and party hunts use the same fixed battle speed. Reports use real time.
 export const WORLD_BOSS_PACE = 2;
 // The service keeps the latest happenings of an event (who made the queen burrow,
@@ -124,14 +122,14 @@ export function validWorldBossRequest(value) {
   return { ...request, run: value.run, seq: value.seq, points: value.points, burrows };
 }
 
-// The next event's pool follows how the last one went: a quick kill makes the
-// queen tougher, a miss makes her weaker (at most 20% at a time).
-// players: how many took part; an event nobody joined leaves the pool as it was,
-// so quiet hours do not wear it down to the floor.
-export function nextWorldBossPool(pool, { result, minutes, share, players = 1 }, length = WORLD_BOSS_DEFAULT_MINUTES) {
+// Measure real minutes from the event opening, independent of the hunt window.
+export function nextWorldBossPool(pool, { result, minutes, share, players = 1 }) {
   let next = pool;
-  if (result === "defeated" && minutes <= length / 2) next = pool * 1.25;
-  else if (result === "escaped" && players > 0) next = pool * Math.max(.8, 1 - share);
+  if (result === "defeated" && minutes <= 5) next = pool * 1.25;
+  else if (result === "defeated" && minutes > 5) {
+    // Round up to a hundred so the reduction never exceeds 20%.
+    next = Math.ceil(pool * .8 / 100) * 100;
+  } else if (result === "escaped" && players > 0) next = pool * Math.max(.8, 1 - share);
   return Math.max(WORLD_BOSS_MIN_POOL, Math.round(next / 100) * 100);
 }
 
