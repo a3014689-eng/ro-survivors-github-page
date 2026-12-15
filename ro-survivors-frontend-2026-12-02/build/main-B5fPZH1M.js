@@ -8039,9 +8039,8 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
     if(depart)goButton.disabled=true;
     nestEndpoint??=await worldBossServer();
     const who={kind:"anon",id:nestPid,name:c.name,job:c.promotion??c.job};
-    const answer=await askWorldBoss(nestEndpoint,who);
+    const view=await askWorldBoss(nestEndpoint,who);
     if(id!==requestId||!box.isConnected||g("special-dungeons").classList.contains("hidden"))return;
-    const view=answer?.rejected||answer?.active&&!answer.event?null:answer;
     const open=!!view?.active&&!view.event.result&&view.event.endsAt>view.now;
     box.innerHTML=worldBossPanelHtml(view,{text:S,escape:jo,jobName:key=>{try{return d(_e(key).name)}catch{return key}}});
     setNestState(open?d("Disponible"):unavailable,open);
@@ -8054,7 +8053,7 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
       return go(a,ANT_NEST_STAGE);
     }
     const next=(open?view.event.endsAt:view?.next)-view?.now;
-    const delay=next>0?Math.min(next+250,15000):15000;
+    const delay=view.error==="rate"?view.retryAfter*1000:next>0?Math.min(next+250,15000):15000;
     refreshTimer=setTimeout(()=>{
       if(box.isConnected&&!g("special-dungeons").classList.contains("hidden"))void queryNest();
     },delay);
@@ -8299,7 +8298,7 @@ async function Zi(...a){if(!X0){X0=!0;try{await YV(...a)}finally{X0=!1}}}let X0=
       // starts the normal pickup countdown on the other party members.
       if(run.lastHitReward||a&&run.joined&&game.lootUntil>=0)run.ended="defeated";
       else if(a&&!run.ended)run.ended=run.over()==="escaped"?"escaped":"time";
-      return saveMayaRewards(run,ge,prize=>{
+      return saveMayaRewards(run,prize=>{
         if(W!==game||Js||run.closed)return false;
         run.finalized=true;
         collectMayaRewards(game,run,prize);

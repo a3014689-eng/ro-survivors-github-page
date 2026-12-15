@@ -41,6 +41,21 @@ export function worldBossLastHitItem(random = Math.random) {
   if (roll < .10) return MAYA_CARD;
   return MAYA_LAST_HIT_GEAR[roll < .40 ? 0 : roll < .70 ? 1 : 2];
 }
+// Burrows and participation use this table locally. The battle service
+// uses it for the top-five contribution award, independently of the last hit.
+export const WORLD_BOSS_RANK_LIMIT = 5;
+export const MAYA_WORLD_LOOT = Object.freeze([
+  Object.freeze({ id: 2234, weight: 4 }), // Tiara
+  Object.freeze({ id: 2235, weight: 3 }), // Crown
+  Object.freeze({ id: 2615, weight: 3 }), // Safety Ring
+]);
+export function mayaWorldGear(random = Math.random) {
+  const total = MAYA_WORLD_LOOT.reduce((sum, item) => sum + item.weight, 0);
+  let roll = random() * total;
+  for (const item of MAYA_WORLD_LOOT) if ((roll -= item.weight) < 0) return item.id;
+  return MAYA_WORLD_LOOT.at(-1).id;
+}
+
 // The stream's state is sent at most this often, and only when it changed.
 export const WORLD_BOSS_STREAM_SECS = 5;
 // The shared pool is announced once when it drops to this share.
@@ -61,6 +76,18 @@ export const WORLD_BOSS_DEFAULT_TIMES = "always";
 export const WORLD_BOSS_DEFAULT_MINUTES = 30;
 
 const ID = /^[A-Za-z0-9_-]{16,64}$/, RUN = /^[A-Za-z0-9_-]{8,40}$/;
+
+// A fresh claim ID belongs to one settlement attempt, including its retries.
+// The service supplies the player key, final rank and prize.
+export function validWorldBossRankClaim(value) {
+  if (!value || !WORLD_BOSS_KINDS.includes(value.kind) ||
+      typeof value.id !== "string" || !ID.test(value.id) ||
+      typeof value.run !== "string" || !RUN.test(value.run) ||
+      typeof value.eventId !== "string" || !/^T?\d{12}$/.test(value.eventId) ||
+      typeof value.claimId !== "string" || !/^[a-f0-9]{24}$/.test(value.claimId)) return null;
+  const { kind, id, run, eventId, claimId } = value;
+  return { kind, id, run, eventId, claimId };
+}
 
 export function worldBossShare(left, max) {
   return max > 0 ? Math.max(0, Math.min(1, left / max)) : 0;
