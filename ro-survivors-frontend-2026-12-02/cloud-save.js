@@ -107,6 +107,14 @@ const copy = {
   rateLimit: ["Demasiadas solicitudes. Inténtalo más tarde.", "Too many requests. Try again later.", "操作過於頻繁，請稍後再試。", "Muitas solicitações. Tente mais tarde.", "操作が多すぎます。しばらくしてからお試しください。"],
   challengeFailed: ["No se completó la verificación. Inténtalo de nuevo.", "Verification failed. Please try again.", "未完成人機驗證，請再試一次。", "A verificação falhou. Tente novamente.", "認証できませんでした。もう一度お試しください。"],
   assetsRejected: ["Progreso no válido. Se conservaron ambas partidas.", "Progress failed validation. Both saves were kept.", "進度未通過檢查，本機和雲端存檔均已保留。", "Progresso inválido. Ambos os saves foram mantidos.", "進行状況を確認できません。両方のセーブを保持しました。"],
+  continueLocal: ["Ver personajes locales", "View local characters", "查看本機角色", "Ver personagens locais", "端末のキャラクターを見る"],
+  notUploaded: ["La partida local no se subió. Exporta una copia antes de cambiar de dispositivo.", "Local progress was not uploaded. Export a copy before switching devices.", "本機進度尚未上傳。換裝置前，請先在選角畫面匯出存檔。", "O progresso local não foi enviado. Exporte uma cópia antes de trocar de dispositivo.", "端末の進行状況は未送信です。端末を変える前にセーブを書き出してください。"],
+  rejectedCharacter: ["Datos de personaje", "Character data", "角色資料", "Dados do personagem", "キャラクター情報"],
+  rejectedRun: ["Recompensas de partida", "Run rewards", "未結算的關卡獎勵", "Recompensas da partida", "ステージ報酬"],
+  rejectedGear: ["Datos de equipo", "Equipment data", "裝備資料", "Dados do equipamento", "装備情報"],
+  rejectedStash: ["Inventario", "Inventory", "背包或物品數量", "Inventário", "所持品"],
+  rejectedGain: ["Cambio de progreso", "Progress change", "兩次存檔間的進度變化", "Alteração de progresso", "進行状況の変化"],
+  rejectedValue: ["Valor fuera de rango", "Invalid value", "進度數值或格式異常", "Valor inválido", "数値または形式の不一致"],
   invalidCode: ["El código no es válido o ha caducado. Revísalo o pide otro.", "The code is invalid or expired. Check it or request another.", "驗證碼錯誤或已過期。請確認或重新索取。", "Código inválido ou expirado. Confira ou solicite outro.", "コードが無効か期限切れです。確認するか、再送信してください。"],
   uploadConflict: ["El respaldo cambió en otro dispositivo. Revisa la fecha antes de volver a subir.", "Another device updated the backup. Review the new date before backing up again.", "另一台裝置已更新備份。請確認最新時間，再重新上傳。", "Outro dispositivo atualizou o backup. Confira a data antes de enviar de novo.", "別の端末でバックアップが更新されました。日時を確認してからやり直してください。"],
   invalidSave: ["La partida no es compatible con esta versión.", "This save is incompatible with this version.", "這份存檔與目前版本不相容。", "O save é incompatível com esta versão.", "現在のバージョンではこのセーブを使用できません。"],
@@ -175,7 +183,7 @@ async function writeBackup(client, owner, revision, save) {
     .select(metadata).maybeSingle());
 }
 
-export async function installCloudSave({translate, canManage, canRestore, readLocal, snapshot, hasLocal, validate, summarize, restore, setPlayBlocked, checkpointRun}) {
+export async function installCloudSave({translate, canManage, canRestore, readLocal, snapshot, hasLocal, validate, summarize, restore, setPlayBlocked, checkpointRun, friendGame}) {
   const dialog = document.getElementById("cloud-save");
   if (!dialog) return;
   const config = await loadConfig();
@@ -239,6 +247,8 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
   }) : null;
   const friends = config.friendsEnabled ? installGameFriends({
     translate,
+    game: config.townFriendsEnabled ? friendGame : null,
+    getLease: () => play?.friendLease(),
     getClient: () => client,
     getOwner: () => user?.id,
     getPlayerId: config.townFriendsEnabled ? () => play.valid() && playerId : null,
@@ -304,6 +314,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     download.replaceChildren();
     const message = notice ?? syncState;
     status.textContent = busy ? label("busy") : message ? label(message.key) : "";
+    if (!busy && message?.detail) status.textContent += "（" + label(message.detail) + "）";
     status.toggleAttribute("data-error", !busy && Boolean(message?.error));
 
     if (!client) {
@@ -316,6 +327,17 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
       renderLogin();
     } else if (splashTab !== "guest") {
       paragraph("signedInAs", {email: user.email});
+      if (syncState?.key === "assetsRejected") {
+        paragraph("notUploaded");
+        action("continueLocal", () => {
+          if (syncState?.key !== "assetsRejected" || syncPromise ||
+              (play && (!play.valid() || play.blocked() || play.transferring()))) return;
+          // Same local Play path as the guest tab. Preserve the account, error
+          // and cloud revision. Do not turn a rejected upload into a sync.
+          selectSplashTab("guest");
+          if (playButton.classList.contains("ready") && !playButton.disabled) playButton.click();
+        });
+      }
       action("title", openAccount);
       action("signOut", () => run(signOut));
     } else if (preview) {
@@ -617,6 +639,16 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
 
   function result(key, error = false) {
     notice = {key, error};
+  }
+
+  function rejectedDetail(reason) {
+    if (reason === "Unexpected asset gain") return "rejectedGain";
+    if (["Invalid asset amount", "Invalid asset format", "Invalid save format"].includes(reason)) return "rejectedValue";
+    if (reason === "Invalid run rewards") return "rejectedRun";
+    if (["Invalid character", "Invalid character count"].includes(reason)) return "rejectedCharacter";
+    if (["Gear identity changed", "Invalid or duplicated gear"].includes(reason)) return "rejectedGear";
+    if (["Invalid inventory", "Invalid stash", "Invalid item", "Invalid jewel", "Unknown card",
+      "Too many stash entries", "Invalid full save assets"].includes(reason)) return "rejectedStash";
   }
 
   function guardError(error) {
@@ -1085,7 +1117,8 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
         const key = guardError(error);
         if (key) retryUploadAt = Date.now() + 60000;
         else remote = undefined;
-        syncState = {key: key ?? (navigator.onLine ? "connection" : "syncOffline"), error: true};
+        syncState = {key: key ?? (navigator.onLine ? "connection" : "syncOffline"), error: true,
+          detail:key === "assetsRejected" ? rejectedDetail(error.message) : undefined};
       }
     }).finally(() => {
       syncPromise = undefined;

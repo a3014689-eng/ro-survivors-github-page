@@ -160,7 +160,7 @@ function download(link) {
   }
 }
 
-export function installSaveTransfer({translate, dialog, describeCharacter, describeEquipment, refresh, setPlayBlocked, checkpointRun, ...rules}) {
+export function installSaveTransfer({translate, dialog, describeCharacter, describeEquipment, refresh, setPlayBlocked, checkpointRun, friendGame, ...rules}) {
   const actions = document.getElementById("save-transfer-actions");
   if (!actions) return;
   const exportButton = document.getElementById("save-export");
@@ -519,6 +519,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
   window.addEventListener("ro-lang", updateLabels);
   actions.classList.remove("hidden");
   void installCloudSave({
+    friendGame,
     translate,
     setPlayBlocked,
     checkpointRun,

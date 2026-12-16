@@ -210,6 +210,36 @@ async function startDevice(base, viewport, seed, enabled = true, protection = nu
   return page;
 }
 
+async function verifyRejectedFirstUpload(base) {
+  row = null;
+  const lease = randomUUID();
+  const page = await startDevice(base,{width:390,height:740},oldCharacter,true,{
+    rpc(name) {
+      assert.equal(name,"ro_cloud_claim");
+      return {lease_id:lease,head:null};
+    },
+  });
+  let attempts = 0;
+  await page.route("**/rpc/ro_cloud_commit",route => {
+    attempts++;
+    assert.equal(route.request().postDataJSON().p_revision,null);
+    return route.fulfill({status:422,json:{code:"PT422",message:"Invalid or duplicated gear"}});
+  });
+  await page.locator("#sp-login-tab").click();
+  const panel = page.locator("#sp-login-panel");
+  await panel.locator('input[name="email"]').fill(email);
+  await panel.locator('input[name="password"]').fill(resetPassword);
+  await panel.locator('input[name="password"]').press("Enter");
+  await panel.getByText(/進度未通過檢查.*裝備資料/).waitFor();
+  await panel.getByRole("button",{name:"查看本機角色"}).click();
+  await page.locator("#charselect:not(.hidden)").waitFor();
+  await page.locator("#charselect .cloud-sync-status[data-error]").waitFor();
+  assert.equal(await storedName(page),oldCharacter.name);
+  assert.equal(attempts,1);
+  assert.equal(row,null);
+  await page.context().close();
+}
+
 async function verifyManualImport(base) {
   const lease = randomUUID();
   const writes = [];
@@ -725,6 +755,8 @@ try {
   await verifyProtectedSaves(base);
   console.log("Testing whole-save import, cancel, reload, preview changes and explicit cloud replacement");
   await verifyManualImport(base);
+  console.log("Checking first login with a rejected upload and local play");
+  await verifyRejectedFirstUpload(base);
   assert.deepEqual(errors, []);
   console.log("Cloud save verified in independent desktop and mobile browser contexts");
 } finally {

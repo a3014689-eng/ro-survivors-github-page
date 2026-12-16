@@ -8319,6 +8319,43 @@ function isStandaloneGame() {
   return document.documentElement.dataset.gameMode === "standalone" ||
     location.hostname === "127.0.0.1";
 }
+// The native inspection overlay normally opens above the map. Hide the selector
+// (including its Enter shortcut) until the native close or Escape handler runs.
+let inspectingFromSelect = false;
+function inspectFriend(name,look,profile) {
+  QG(name,look,profile);
+  if (!gi("charselect")) return;
+  inspectingFromSelect = true;
+  ve("charselect");
+  const cleanup = Cv;
+  Cv = () => {
+    cleanup();
+    inspectingFromSelect = false;
+    gt("charselect");
+    document.getElementById("save-friends").focus({preventScroll:true});
+  };
+  document.getElementById("ins-close").focus({preventScroll:true});
+}
+
+// Read the selected slot or the active run/lobby, never a character picked by name.
+// Only hydrate a save on a scene/slot change or an actual equipment request.
+function friendScene() {
+  if (W) return {place:W.pvp ? "pvp" : W.standaloneParty ? "party" : "battle", ref:Ht, read:()=>st(Ht)};
+  if (ce && pc) return {place:document.body.classList.contains("in-south-gate-town") ? "town" : "plaza", ref:pc, read:()=>st(pc)};
+  if (inspectingFromSelect || gi("charselect")) {
+    const slot = document.querySelector("#slots .slot.selected:not(.empty)");
+    return {place:"select",ref:slot,read:()=>slot && js().find(c=>c.slot===Number(slot.dataset.i))};
+  }
+  return {place:"menu",ref:null,read:()=>null};
+}
+
+function friendAppearance(character) {
+  if (!character) return null;
+  const {gender,hair,hairColor,cloth}=characterSpriteLook(character);
+  return {job:character.job==="novice" ? "swordsman" : character.job,
+    promotion:character.promotion || undefined,gender,hair,hairColor,cloth};
+}
+
 let cloudPlayBlocked = false;
 let checkpointQueued = false;
 function notifyCloudCheckpoint() {
@@ -8338,6 +8375,10 @@ function checkpointImportantRun(game) {
 async function LV(){var c;const offline=isStandaloneGame();if(offline)installPartyInvitationHint();if(!offline&&!Zc())return u_();
   if(offline){
     installSaveTransfer({
+      friendGame: {
+        scene:friendScene, appearance:friendAppearance, profile:WA, inspect:inspectFriend,
+        jobs:()=>new Set([...Wt,...za].map(job=>job.id)),
+      },
       setPlayBlocked: blocked => { cloudPlayBlocked = blocked; },
       checkpointRun: () => { if (W && !Ot) Ts(); },
       translate:S,

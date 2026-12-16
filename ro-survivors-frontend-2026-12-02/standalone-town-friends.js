@@ -13,7 +13,7 @@ const reasons = {
   limited: "操作過於頻繁，請稍後再試。",
 };
 
-export function connectTownFriends({account, id, getNetwork, lobby, system}) {
+export function connectTownFriends({account, id, getNetwork, lobby, system, getParty, whisper, invite, inspect}) {
   let contact, disposed = false, registration = 0, checking = 0;
   const pending = new Set();
   const invitations = new Map();
@@ -124,7 +124,16 @@ export function connectTownFriends({account, id, getNetwork, lobby, system}) {
     if (lobby.menu) updateMenu(lobby.menu.id);
   }
 
-  const unsubscribe = account?.subscribe({register, receive, dismiss});
+  // The active visit must match both the server's peer and its opaque ticket.
+  function action(presence, kind) {
+    const peer = getNetwork()?.peer(presence.peer);
+    if (!peer || !presence.ticket || target(peer.id) !== presence.ticket) return null;
+    if (kind === "whisper" && peer.whisperKey) return () => whisper(peer.id,peer.name);
+    if (kind === "inspect" && peer.inspect) return () => inspect(peer.id);
+    if (kind === "invite" && peer.partyInvites && getParty()) return () => invite(peer.id);
+    return null;
+  }
+  const unsubscribe = account?.subscribe({register, receive, dismiss, action, getParty, system});
   void register();
 
   function target(peerId) {

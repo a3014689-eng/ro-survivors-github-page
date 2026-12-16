@@ -1014,7 +1014,8 @@
       </div>
     </div>
 
-    <dialog id="game-friends" class="ro-window" aria-labelledby="game-friends-title">
+    <button id="friend-notice" class="ro-btn" type="button" hidden></button>
+    <dialog id="game-friends" class="ro-window friends-window" aria-labelledby="game-friends-title">
       <h2 class="ro-title" id="game-friends-title" tabindex="-1" autofocus>Friends</h2>
       <div class="ro-body">
         <p id="friends-owner-id" hidden></p>
@@ -1025,6 +1026,13 @@
         </form>
         <div id="friends-lookup"></div>
         <p id="friends-status" role="status" aria-atomic="true"></p>
+        <form id="friend-chat" hidden autocomplete="off">
+          <label for="friend-message"></label>
+          <div role="log" aria-live="polite"></div>
+          <input id="friend-message" type="text" maxlength="160" enterkeyhint="send" required>
+          <button class="ro-btn primary" type="submit"></button>
+          <button class="ro-btn" type="button"></button>
+        </form>
         <div id="friends-lists"></div>
       </div>
       <div class="btn-row pad">

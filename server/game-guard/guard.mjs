@@ -45,6 +45,7 @@ const routes = {
   ro_cloud_release: ["lease", 36], ro_cloud_handoff: ["handoff", 48],
   ro_find_friend: ["lookup", 24], ro_request_friend: ["invite", 10],
   ro_change_friend: ["change", 24], ro_friend_snapshot: ["list", 36],
+  ro_friend_presence: ["presence", 48], ro_friend_packet: ["friend-packet", 100],
   ro_cloud_history: ["history", 30], ro_cloud_saves: ["read", 60],
   ro_player_profiles: ["profile", 36],
 };
