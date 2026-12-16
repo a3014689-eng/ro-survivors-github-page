@@ -115,7 +115,7 @@
   gap: 4px;
 }
 
-:is(#cloud-save, #cloud-device, #game-friends, .sp-account-pane) input {
+:is(#cloud-save, #cloud-device, #game-friends, .sp-account-pane) input:not([type="checkbox"]) {
   width: 100%;
   padding: 8px 10px;
   color: var(--ro-text);
@@ -136,12 +136,146 @@
   outline-offset: 2px;
 }
 
+.cloud-login-options {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  font-size: max(12px, var(--fs-md));
+}
+
+#cloud-save-login .cloud-login-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+#cloud-save-login .cloud-login-options input {
+  width: 17px;
+  height: 17px;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--ro-blue-3);
+  cursor: pointer;
+}
+
+#cloud-save-login .cloud-login-options button {
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--ro-blue-3);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+#cloud-save-login .cloud-login-options button:hover {
+  text-decoration-thickness: 2px;
+}
+
+.sp-account-pane:has(.cloud-login-options) #cloud-save-actions .primary {
+  flex: 1;
+  font-size: var(--fs-lg);
+}
+
+#cloud-save-actions.cloud-signed-in-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 8px;
+}
+
+#cloud-save-actions.cloud-signed-in-actions .ro-btn {
+  min-width: 0;
+  padding-inline: 8px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+#cloud-save-actions.cloud-signed-in-actions .ro-btn:nth-child(-n+2) {
+  font-size: var(--fs-lg);
+}
+
+.sp-account-pane :is(#cloud-save-status, #cloud-save-download):empty {
+  display: none;
+}
+
+.sp-account-pane:has(.cloud-signed-in-actions) :is(#cloud-save-content > p, #cloud-save-status) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-height: 560px) {
+  .sp-card:has(.cloud-login-options) > .ro-body {
+    gap: 4px;
+    padding-block: 6px;
+  }
+
+  .sp-account-pane:has(.cloud-login-options) {
+    gap: 0;
+  }
+
+  .sp-account-pane #cloud-save-login:has(.cloud-login-options) {
+    gap: 4px;
+  }
+
+  .sp-account-pane #cloud-save-login:has(.cloud-login-options) > label {
+    grid-template-columns: 30% minmax(0, 1fr);
+    align-items: center;
+  }
+}
+
 #cloud-save > .ro-body #cloud-save-status:not(:empty) {
   margin-top: 12px;
 }
 
 #cloud-save-status[data-error] {
   color: #942b25;
+}
+
+#cloud-save-status.cloud-registered {
+  order: -1;
+  margin: 0;
+  font-weight: 700;
+}
+
+#cloud-save-actions button[hidden] {
+  display: none;
+}
+
+#cloud-save-actions .cloud-mail-action {
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+}
+
+#cloud-save-actions .cloud-mail-action:disabled {
+  color: #4d5f80;
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+#cloud-save-actions:has(.cloud-resend) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+#cloud-save-actions:has(.cloud-resend) .ro-btn,
+#cloud-save-actions:has(.cloud-mail-action:disabled) .ro-btn {
+  min-width: 0;
+  padding-inline: 6px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: max(12px, var(--fs-md));
+}
+
+#cloud-save-actions:has(.cloud-resend) .primary:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 
 #cloud-save-actions {

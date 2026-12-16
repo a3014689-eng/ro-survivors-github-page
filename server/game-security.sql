@@ -4,8 +4,8 @@ set local lock_timeout = '3s';
 create schema if not exists ro_guard;
 revoke all on schema ro_guard from public, anon, authenticated;
 
--- Only positive gains and new invitations write quota state. No heartbeat job,
--- per-request log, or counter for people who only use another application.
+-- Only positive gains and new invitations write quota state. A gain outlier
+-- is advisory. An invitation quota still prevents the invitation.
 create table if not exists ro_guard.budgets (
   owner_id uuid not null references auth.users(id) on delete cascade,
   kind text not null,
@@ -93,6 +93,15 @@ begin
 end;
 $$;
 
+-- Preserve the existing key set and include the exact mixed-case stat
+-- and basic-attack recipes emitted by the game's jewel encoder.
+create or replace function ro_guard.jewel_pattern() returns text
+language sql immutable set search_path = '' as $$
+  select '^([a-z]\.[a-z0-9_]{1,64}(\.[a-z0-9_]{1,32})?|o\.critDmg'
+      || '|r\.basic-(swordsman|mage|archer|acolyte|thief|merchant)'
+      || '|y\.basic-((swordsman|thief|merchant)\.(haste|reach)|(mage|archer)\.(haste|pierce)|acolyte\.(haste|reach|pierce)))\.[0-4]$'
+$$;
+
 create or replace function ro_guard.inventory(doc jsonb) returns jsonb
 language plpgsql immutable set search_path = '' as $$
 declare
@@ -100,7 +109,7 @@ declare
   cards constant integer[] := ro_guard.registry(false);
   rare_items constant integer[] := '{1124,1131,1133,1138,1222,1261,1262,1265,1304,1370,1413,1466,1528,1530,1557,1558,1613,1722,1734,1812,1813,1913,1964,2107,2108,2115,2254,2255,2256,2282,2311,2353,2357,2367,2410,2418,2419,2507,2515,2614,2629,2630,2678,2679,5013,5038,13001,13156,13160,13303,13435}';
   rare_cards constant integer[] := '{4113,4122,4127,4142,4146,4166,4185,4204,4229,4244,4251,4299,4313,4625,4626}';
-  jewel constant text := '^[a-z]\.[a-z0-9_]{1,64}(\.[a-z0-9_]{1,32})?\.[0-4]$';
+  jewel constant text := ro_guard.jewel_pattern();
   account jsonb;
   gear jsonb := '[]';
   stock jsonb := '{}';
@@ -190,11 +199,138 @@ create table if not exists ro_guard.replacements (
 );
 revoke all on ro_guard.replacements from public, anon, authenticated;
 
-create or replace function ro_guard.validate_save() returns trigger
-language plpgsql security definer set search_path = '' as $$
+create table if not exists ro_guard.save_rejections (
+  id bigint generated always as identity primary key,
+  rejected_at timestamptz not null default clock_timestamp(),
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  player_id text,
+  operation text not null,
+  reason text not null,
+  equipment jsonb not null default '[]'::jsonb
+);
+-- Rows written before the policy change really were rejected.
+alter table ro_guard.save_rejections add column if not exists outcome text not null default 'rejected'
+  check (outcome in ('warning','rejected'));
+create index if not exists save_rejections_owner_recent on ro_guard.save_rejections(owner_id,id desc);
+alter table ro_guard.save_rejections enable row level security;
+revoke all on ro_guard.save_rejections, ro_guard.save_rejections_id_seq from public,anon,authenticated;
+
+create or replace function ro_guard.record_save_event(actor uuid, operation text, reason text, candidate jsonb, outcome text)
+returns void language plpgsql security definer set search_path = '' as $$
 declare
-  doc jsonb := new.save->'data';
-  previous jsonb := old.save->'data';
+  previous jsonb;
+  evidence jsonb := '[]';
+  player text;
+begin
+  select handle into player from public.ro_player_profiles where owner_id=actor;
+  if to_regprocedure('ro_guard.rejection_equipment(jsonb,jsonb,text)') is not null and reason in ('Invalid or duplicated gear','Gear identity changed','Invalid asset amount',
+                'Invalid asset format','Invalid run rewards','Invalid save format') then
+    begin
+      select save->'data' into previous from public.ro_cloud_saves where owner_id=actor;
+      evidence := ro_guard.rejection_equipment(candidate->'data',previous,reason);
+    exception when others then
+      -- Failure to describe a particular item must not change the decision.
+      raise warning 'RO save diagnostic unavailable (%)',sqlstate;
+    end;
+  end if;
+
+  begin
+    insert into ro_guard.save_rejections(owner_id,player_id,operation,reason,equipment,outcome)
+      values(actor,player,operation,reason,evidence,outcome);
+    delete from ro_guard.save_rejections where id in (
+      select id from ro_guard.save_rejections where owner_id=actor order by id desc offset 100
+    );
+  exception when others then
+    raise warning 'RO save audit unavailable (%)',sqlstate;
+  end;
+end;
+$$;
+
+-- Gameplay ranges are advisory. A structurally unusable backup must never
+-- replace the last good revision. Validate the candidate, not its predecessor.
+create or replace function ro_guard.check_backup_shape(candidate jsonb)
+returns void language plpgsql immutable set search_path = '' as $$
+declare
+  doc jsonb := candidate->'data';
+  chars jsonb := doc->'ro-survivors.characters.v1';
+  stash jsonb;
+  field text;
+  run jsonb;
+begin
+  if (candidate->>'format'='ro-survivors-save' and candidate->'version'='1'::jsonb
+      and jsonb_typeof(doc)='object' and jsonb_typeof(chars)='array') is not true
+      or octet_length(candidate::text)>16777216 then
+    raise sqlstate 'PT422' using message='Invalid save format';
+  end if;
+  -- Match the client's JSON reviver, including nested map keys. Numeric
+  -- diagnostics must not let a previously rejected unsafe key through.
+  if candidate::text ~ '"(__proto__|constructor|prototype)":' then
+    raise sqlstate 'PT422' using message='Invalid save format';
+  end if;
+  if jsonb_array_length(chars)>15 then
+    raise sqlstate 'PT422' using message='Invalid character count';
+  end if;
+  if exists(select from jsonb_array_elements(chars) c
+    where jsonb_typeof(c->'id') is distinct from 'string' or c->>'id' !~ '^[a-zA-Z0-9_-]{1,40}$'
+      or jsonb_typeof(c->'slot') is distinct from 'number' or c->>'slot' !~ '^([0-9]|1[0-4])$'
+      or jsonb_typeof(c->'level')<>'number' or jsonb_typeof(c->'jobLevel')<>'number'
+      or jsonb_typeof(c->'look')<>'object' or jsonb_typeof(c->'record')<>'object'
+      or jsonb_typeof(c->'equipped')<>'object' or jsonb_typeof(c->'stagesCleared')<>'array')
+    or (select count(*)<>count(distinct c->>'id') or count(*)<>count(distinct c->>'slot')
+        from jsonb_array_elements(chars) c) then
+    raise sqlstate 'PT422' using message='Invalid character';
+  end if;
+  for stash in select coalesce(doc->'ro-survivors.account.v1','{}')
+    union all select c from jsonb_array_elements(chars) c
+      where c ?| array['inventory','kafra','dust','cards','materials','jewels','unlocks']
+  loop
+    if jsonb_typeof(stash)<>'object' or jsonb_typeof(stash->'inventory')<>'array'
+        or jsonb_typeof(stash->'unlocks')<>'array' or jsonb_typeof(stash->'kafra')<>'number'
+        or jsonb_typeof(stash->'dust')<>'number' then
+      raise sqlstate 'PT422' using message='Invalid stash';
+    end if;
+    foreach field in array array['cards','jewels','materials'] loop
+      if jsonb_typeof(stash->field)<>'object' or exists(
+          select from jsonb_each(stash->field) where jsonb_typeof(value)<>'number') then
+        raise sqlstate 'PT422' using message='Invalid stash';
+      end if;
+    end loop;
+    if exists(select from jsonb_array_elements(stash->'inventory') g
+      where jsonb_typeof(g->'uid') is distinct from 'string' or length(g->>'uid') not between 1 and 96
+        or jsonb_typeof(g->'itemId') is distinct from 'number'
+        or jsonb_typeof(g->'cards') is distinct from 'array'
+        or jsonb_typeof(g->'jewels')<>'array' or jsonb_typeof(g->'affixes')<>'array'
+        or jsonb_typeof(g->'quality')<>'number' or jsonb_typeof(g->'refine')<>'number'
+        or jsonb_typeof(g->'tier')<>'number' or jsonb_typeof(g->'ilvl')<>'number'
+        or exists(select from jsonb_array_elements(g->'cards') c where jsonb_typeof(c) not in ('number','null'))
+        or exists(select from jsonb_array_elements(g->'jewels') j where jsonb_typeof(j) not in ('string','null'))
+        or exists(select from jsonb_array_elements(g->'affixes') a where jsonb_typeof(a->'value') is distinct from 'number'))
+    then raise sqlstate 'PT422' using message='Invalid inventory'; end if;
+  end loop;
+  for run in select value from jsonb_each(doc) where key like 'ro-survivors.run.v1.%' loop
+    if jsonb_typeof(run)<>'object' or jsonb_typeof(run->'runLoot') is distinct from 'array'
+        or jsonb_typeof(run->'runCards') is distinct from 'array'
+        or jsonb_typeof(run->'runEggs')<>'array' or jsonb_typeof(run->'runJewels')<>'array'
+        or exists(select from jsonb_array_elements(run->'runLoot') g
+          where jsonb_typeof(g->'id') is distinct from 'number' or jsonb_typeof(g->'quality')<>'number'
+          or jsonb_typeof(g->'ilvl')<>'number' or jsonb_typeof(g->'tier')<>'number')
+        or exists(select from jsonb_array_elements(run->'runCards') c where jsonb_typeof(c)<>'number')
+    then raise sqlstate 'PT422' using message='Invalid save format'; end if;
+  end loop;
+exception when data_exception then
+  raise sqlstate 'PT422' using message='Invalid save format';
+end;
+$$;
+
+create or replace function ro_guard.previous_level(v jsonb) returns integer
+language sql immutable set search_path = '' as $$
+  select case when jsonb_typeof(v)='number' and v::text ~ '^[0-9]{1,3}$' then v::integer else 1 end
+$$;
+
+-- Retain the old range and growth checks as diagnostics only.
+create or replace function ro_guard.audit_assets(actor uuid, doc jsonb, previous jsonb, replacing boolean)
+returns void language plpgsql set search_path = '' as $$
+declare
   chars jsonb := doc->'ro-survivors.characters.v1';
   prior jsonb := previous->'ro-survivors.characters.v1';
   before_assets jsonb;
@@ -206,48 +342,38 @@ declare
   dust bigint;
   levels bigint;
   run_key text;
-  replacing boolean := false;
 begin
-  if jsonb_typeof(chars) is distinct from 'array' or jsonb_array_length(chars)>15 then
-    raise sqlstate 'PT422' using message='Invalid character count';
-  end if;
   for run_key in select k from jsonb_object_keys(doc) k where k like 'ro-survivors.run.v1.%' loop
     if doc->run_key is distinct from previous->run_key then perform ro_guard.check_run(doc->run_key); end if;
   end loop;
   if chars is distinct from prior then
-    select count(*) <> count(distinct c->>'id') or count(*) <> count(distinct ro_guard.amount(c->'slot',14))
-      or bool_or(jsonb_typeof(c->'id') is distinct from 'string' or c->>'id' !~ '^[a-zA-Z0-9_-]{1,40}$' or not c ? 'slot'),
-      sum(greatest(0,ro_guard.amount(c->'level',99,1)-coalesce((o->>'level')::integer,1))
-         +greatest(0,ro_guard.amount(c->'jobLevel',100,1)-coalesce((o->>'jobLevel')::integer,1)))
-      into invalid,levels from jsonb_array_elements(chars) c
+    select sum(greatest(0,ro_guard.amount(c->'level',99,1)-ro_guard.previous_level(o->'level'))
+         +greatest(0,ro_guard.amount(c->'jobLevel',100,1)-ro_guard.previous_level(o->'jobLevel')))
+      into levels from jsonb_array_elements(chars) c
       left join jsonb_array_elements(prior) o on c->>'id'=o->>'id';
-    if invalid then raise sqlstate 'PT422' using message='Invalid character'; end if;
-  end if;
-  if tg_op='UPDATE' then
-    replacing := exists(select from ro_guard.replacements
-      where owner_id=new.owner_id and revision=old.revision);
-    if replacing and not exists(select from public.ro_cloud_history
-       where owner_id=new.owner_id and revision=old.revision) then
-      raise exception 'Original cloud version was not archived';
-    end if;
   end if;
   if not replacing and doc->'ro-survivors.account.v1' is not distinct from previous->'ro-survivors.account.v1'
      and not exists(select from jsonb_array_elements(chars || coalesce(prior,'[]')) c
         where c ?| array['inventory','kafra','dust','cards','materials','jewels']) then
-    if tg_op='UPDATE' and levels>0 then perform ro_guard.charge(new.owner_id,'levels',levels,3000,5,120); end if;
-    return new;
+    if previous is not null and levels>0 then perform ro_guard.charge(actor,'levels',levels,3000,5,120); end if;
+    return;
   end if;
   after_assets := ro_guard.inventory(doc);
-  -- A complete replacement has the same absolute limits as a first upload.
+  -- A complete replacement uses the same warning thresholds as a first upload.
   -- It neither spends nor resets the budgets for subsequent gameplay.
-  if tg_op='INSERT' or replacing then
+  if previous is null or replacing then
     if (after_assets->'stock'->>'kafra')::bigint > 10000000 or (after_assets->'stock'->>'dust')::bigint > 1000000
        or (after_assets->>'rare')::integer>2000
        or (select sum(value::bigint) from jsonb_each_text(after_assets->'stock') where key not in ('kafra','dust'))>200000
     then raise sqlstate 'PT422' using message='Invalid full save assets'; end if;
-    return new;
+    return;
   end if;
-  before_assets := ro_guard.inventory(previous);
+  -- A prior warning must not make the next clean save look suspicious.
+  begin
+    before_assets := ro_guard.inventory(previous);
+  exception when sqlstate 'PT422' or data_exception then
+    return;
+  end;
   select count(*) filter (where old_id.value is null), bool_or(old_id.value<>cur.value)
     into added,invalid from jsonb_each(after_assets->'ids') cur
     left join jsonb_each(before_assets->'ids') old_id using(key);
@@ -258,28 +384,55 @@ begin
       select key k, greatest(0,value::bigint-coalesce((before_assets->'stock'->>key)::bigint,0)) diff
         from jsonb_each_text(after_assets->'stock')
     ) delta;
-  if levels>0 then perform ro_guard.charge(new.owner_id,'levels',levels,3000,5,120); end if;
-  perform ro_guard.charge(new.owner_id,'gear',added,5000,6,250);
-  perform ro_guard.charge(new.owner_id,'stock',gain,100000,60,1000);
-  perform ro_guard.charge(new.owner_id,'kafra',currency,5000000,3000,150000);
-  perform ro_guard.charge(new.owner_id,'dust',dust,1000000,500,50000);
-  perform ro_guard.charge(new.owner_id,'rare',(after_assets->>'rare')::integer-(before_assets->>'rare')::integer,2000,1,50);
-  perform ro_guard.charge(new.owner_id,'refine',(after_assets->>'refine')::bigint-(before_assets->>'refine')::bigint,1000,2,40);
+  if levels>0 then perform ro_guard.charge(actor,'levels',levels,3000,5,120); end if;
+  perform ro_guard.charge(actor,'gear',added,5000,6,250);
+  perform ro_guard.charge(actor,'stock',gain,100000,60,1000);
+  perform ro_guard.charge(actor,'kafra',currency,5000000,3000,150000);
+  perform ro_guard.charge(actor,'dust',dust,1000000,500,50000);
+  perform ro_guard.charge(actor,'rare',(after_assets->>'rare')::integer-(before_assets->>'rare')::integer,2000,1,50);
+  perform ro_guard.charge(actor,'refine',(after_assets->>'refine')::bigint-(before_assets->>'refine')::bigint,1000,2,40);
+end;
+$$;
+
+create or replace function ro_guard.validate_save() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  replacing boolean := false;
+  operation text;
+  problem text;
+begin
+  perform ro_guard.check_backup_shape(new.save);
+  if tg_op='UPDATE' then
+    replacing := exists(select from ro_guard.replacements
+      where owner_id=new.owner_id and revision=old.revision);
+    if replacing and not exists(select from public.ro_cloud_history
+       where owner_id=new.owner_id and revision=old.revision) then
+      raise exception 'Original cloud version was not archived';
+    end if;
+  end if;
+
+  -- Only the advisory checks are inside this subtransaction. If one fails,
+  -- discard partial quota charges and retain the original payload unchanged.
+  begin
+    perform ro_guard.audit_assets(new.owner_id,new.save->'data',old.save->'data',replacing);
+  exception
+    when sqlstate 'PT422' then problem := sqlerrm;
+    when data_exception then problem := 'Invalid asset format';
+  end;
+  if problem is not null then
+    operation := case when tg_op='INSERT' then 'initial' when replacing then 'replace'
+      when current_setting('ro_guard.save_operation',true)='restore' then 'restore'
+      when current_setting('ro_guard.save_operation',true)='manual' then 'manual' else 'sync' end;
+    perform ro_guard.record_save_event(new.owner_id,operation,problem,new.save,'warning');
+  end if;
   return new;
-exception
-  when sqlstate 'PT422' then
-    -- A prior, server-owned snapshot is trusted. Never trust a client "manual" flag.
-    if tg_op='UPDATE' and exists(select from public.ro_cloud_history
-       where owner_id=new.owner_id and save=new.save) then return new; end if;
-    raise;
-  when data_exception then raise sqlstate 'PT422' using message='Invalid save format';
 end;
 $$;
 revoke all on all functions in schema ro_guard from public, anon, authenticated;
 create or replace trigger ro_asset_check before insert or update of save on public.ro_cloud_saves
   for each row execute function ro_guard.validate_save();
 
--- Keep ordinary commits (including p_manual history requests) strict. The
+-- Normal and replacement writes use the same structural checks. The
 -- replacement path reuses the lease, revision, archival and retention logic.
 create or replace function public.ro_cloud_replace(p_lease uuid, p_revision uuid, p_save jsonb)
 returns jsonb language plpgsql security definer

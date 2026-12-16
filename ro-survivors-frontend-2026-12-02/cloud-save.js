@@ -32,7 +32,11 @@ const copy = {
   signedIn: ["Sesión iniciada", "Signed in", "已登入", "Conectado", "ログイン中"],
   register: ["Crear cuenta", "Create account", "註冊帳號", "Criar conta", "新規登録"],
   registerCode: ["Confirmar registro", "Confirm registration", "驗證並註冊", "Confirmar cadastro", "登録を確認"],
-  registerSent: ["Si puedes registrarte con {email}, recibirás un código. Si ya tienes una cuenta, inicia sesión.", "If you can register with {email}, you’ll receive a code. If you already have an account, sign in.", "若 {email} 可以註冊，你會收到驗證碼。已有帳號的玩家請直接登入。", "Se for possível se cadastrar com {email}, você receberá um código. Se já tiver conta, entre.", "{email} で登録できる場合は確認コードが届きます。アカウントをお持ちの場合はログインしてください。"],
+  registerSent: ["Busca el código de registro en {email}.", "Check {email} for your registration code.", "請至 {email} 收取註冊驗證碼。", "Confira o código de cadastro em {email}.", "{email} に届いた登録用確認コードを入力してください。"],
+  alreadyRegistered: ["Este correo ya está registrado. Inicia sesión o elige «Olvidé mi contraseña».", "This email is already registered. Sign in or select “Forgot password”.", "此信箱已註冊，請登入或使用「忘記密碼」。", "Este e-mail já está cadastrado. Entre ou selecione “Esqueci minha senha”.", "登録済みのメールアドレスです。ログインするか「パスワードを忘れた場合」を選んでください。"],
+  resend: ["Reenviar código", "Resend code", "重新寄送", "Reenviar código", "コードを再送"],
+  resendWait: ["Reenviar en {seconds} s", "Resend in {seconds}s", "重新寄送（{seconds} 秒）", "Reenviar em {seconds} s", "再送まであと{seconds}秒"],
+  enterCode: ["Ingresar código", "Enter code", "輸入驗證碼", "Inserir código", "コードを入力"],
   registerError: ["No se pudo iniciar el registro. Comprueba tus datos o inicia sesión si ya tienes cuenta.", "Couldn't start registration. Check your details or sign in if you already have an account.", "無法開始註冊。請檢查輸入資料，已有帳號則可直接登入。", "Não foi possível iniciar o cadastro. Confira seus dados ou entre se já tiver conta.", "登録を開始できませんでした。入力内容を確認するか、既存のアカウントでログインしてください。"],
   loginEntry: ["Entrar / Partida en la nube", "Sign in / Cloud save", "登入／雲端存檔", "Entrar / Save na nuvem", "ログイン／クラウドセーブ"],
   close: ["Cerrar", "Close", "關閉", "Fechar", "閉じる"],
@@ -46,6 +50,9 @@ const copy = {
   password: ["Contraseña", "Password", "密碼", "Senha", "パスワード"],
   confirmPassword: ["Repite la contraseña", "Confirm password", "再次輸入密碼", "Confirme a senha", "パスワードを再入力"],
   backToLogin: ["Volver al inicio de sesión", "Back to sign in", "返回登入", "Voltar para o login", "ログインに戻る"],
+  playGame: ["Jugar", "Start playing", "開始遊玩", "Jogar", "ゲーム開始"],
+  enterTown: ["Grupo y chat en la Puerta Sur", "South Gate party chat", "南門組隊聊天", "Grupo e chat no Portão Sul", "南門でパーティーチャット"],
+  rememberAccount: ["Recordar cuenta", "Remember account", "記住帳號", "Lembrar conta", "アカウントを記憶"],
   forgotPassword: ["Olvidé mi contraseña", "Forgot password", "忘記密碼", "Esqueci minha senha", "パスワードを忘れた場合"],
   passwordSettings: ["Configurar contraseña", "Set or change password", "設定／更改密碼", "Definir ou alterar senha", "パスワードの設定・変更"],
   savePassword: ["Guardar contraseña", "Save password", "儲存密碼", "Salvar senha", "パスワードを保存"],
@@ -74,7 +81,7 @@ const copy = {
   playerIdSaved: ["ID de jugador guardado.", "Player ID saved.", "玩家 ID 已儲存。", "ID de jogador salvo.", "プレイヤーIDを保存しました。"],
   playerIdError: ["No se pudo guardar el ID de jugador.", "Could not save the player ID.", "無法儲存玩家 ID。", "Falha ao salvar o ID de jogador.", "プレイヤーIDを保存できませんでした。"],
   reloadPlayerId: ["Volver a cargar el ID de jugador", "Reload player ID", "重新讀取玩家 ID", "Recarregar ID de jogador", "プレイヤーIDを再読み込み"],
-  changeEmail: ["Cambiar correo", "Change email", "更換信箱", "Alterar e-mail", "メールアドレスを変更"],
+  changeEmail: ["Cambiar correo", "Change email", "重新輸入信箱", "Alterar e-mail", "メールアドレスを変更"],
   signOut: ["Cerrar sesión", "Sign out", "登出", "Sair", "ログアウト"],
   sender: ["El correo llegará de {sender}.", "The verification email comes from {sender}.", "驗證信的寄件者會顯示為 {sender}。", "O e-mail chegará de {sender}.", "確認メールの差出人は {sender} です。"],
   emailSubject: ["Busca el mensaje con el asunto «{subject}».", "Look for the email titled “{subject}”.", "請找主旨為「{subject}」的信件。", "Procure o e-mail com o assunto “{subject}”.", "件名「{subject}」のメールを確認してください。"],
@@ -197,7 +204,9 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
   const [guestTab, loginTab, registerTab] = tabs;
   const splashPanels = Object.fromEntries(tabs.map(tab => [tab.dataset.cloudTab,
     document.getElementById(tab.getAttribute("aria-controls"))]));
-  const startButtons = [...splash.querySelectorAll("#sp-play, #sp-town")];
+  const playButton = document.getElementById("sp-play");
+  const townButton = document.getElementById("sp-town");
+  const startButtons = [playButton, townButton];
   const splashAccount = document.getElementById("sp-cloud");
   const splashIdentity = document.getElementById("sp-cloud-identity");
   const profileName = document.getElementById("pb-name");
@@ -205,6 +214,10 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
   const openers = [splashAccount, selectAccount];
   const syncLabels = [...document.querySelectorAll(".cloud-sync-status")];
   const storageKey = `ro-survivors.cloud-auth.v1:${config.url}:${new URL(".", document.baseURI).pathname}`;
+  const rememberedEmailKey = `${storageKey}:remembered-email`;
+  const cooldownKey = `${storageKey}:mail-cooldowns`;
+  let cooldowns = {};
+  let stopCountdown;
   const baseKey = `${storageKey}:progress`;
   const importKey = baseKey + ":import";
   const pendingImport = () => config.confirmedImports && localStorage.getItem(importKey);
@@ -226,6 +239,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
   const download = document.getElementById("cloud-save-download");
   let client, user, remote, preview, pendingEmail, backupLink, notice;
   let address = "";
+  let rememberAccount = false;
   let accountView = "password";
   let playerId;
   let passwordProof;
@@ -234,7 +248,6 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
   let busy = false;
   let accountGeneration = 0;
   let splashTab = "guest";
-  const playButton = document.getElementById("sp-play");
   let pendingEntry;
   const gameReady = new MutationObserver(enterCharacters);
   const play = config.saveProtection ? createCloudPlay({
@@ -268,15 +281,16 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     parent.append(p);
   }
 
-  function action(key, onClick, {primary = false, parent = actions, form} = {}) {
+  function action(key, onClick, {primary = false, parent = actions, form, disabled = false} = {}) {
     const button = document.createElement("button");
     button.type = form ? "submit" : "button";
     if (form) button.setAttribute("form", form.id);
     button.className = primary ? "ro-btn primary" : "ro-btn";
     button.textContent = label(key);
-    button.disabled = busy;
+    button.disabled = busy || disabled;
     if (onClick) button.onclick = onClick;
     parent.append(button);
+    return button;
   }
 
   function renderProfileName() {
@@ -285,6 +299,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
   }
 
   function render() {
+    stopCountdown?.();
     renderProfileName();
     const resetting = accountView === "resetPassword" || (!user && accountView === "setPassword");
     const signInTitle = accountView === "register" ? "register" : "signIn";
@@ -311,12 +326,14 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     const focus = panel.contains(document.activeElement) && ![title, close].includes(document.activeElement);
     content.replaceChildren();
     actions.replaceChildren();
+    actions.classList.remove("cloud-signed-in-actions");
     download.replaceChildren();
     const message = notice ?? syncState;
     status.textContent = busy ? label("busy") : message ? label(message.key) : "";
     if (!busy && message?.detail) status.textContent += "（" + label(message.detail) + "）";
     status.toggleAttribute("data-error", !busy && Boolean(message?.error));
 
+    status.classList.toggle("cloud-registered", !busy && message?.key === "alreadyRegistered");
     if (!client) {
       action("refresh", () => run(connect));
     } else if (accountView === "setPassword" && (user || recovery)) {
@@ -337,6 +354,11 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
           selectSplashTab("guest");
           if (playButton.classList.contains("ready") && !playButton.disabled) playButton.click();
         });
+      } else {
+        actions.classList.add("cloud-signed-in-actions");
+        const disabled = !canStartGame() || !playButton.classList.contains("ready");
+        action("playGame", () => startFromAccount(playButton), {primary: true, disabled: disabled || playButton.disabled});
+        action("enterTown", () => startFromAccount(townButton), {disabled: disabled || townButton.disabled});
       }
       action("title", openAccount);
       action("signOut", () => run(signOut));
@@ -362,14 +384,34 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     if (splashTab !== "guest") return splashPanels[splashTab];
   }
 
+  function resetAddress() {
+    address = "";
+    if (accountView === "password") {
+      try { address = localStorage.getItem(rememberedEmailKey) ?? ""; }
+      catch { /* The login form also works without persistent storage. */ }
+    }
+    rememberAccount = Boolean(address);
+  }
+
+  function rememberEmail(email) {
+    try {
+      if (email) localStorage.setItem(rememberedEmailKey, email);
+      else localStorage.removeItem(rememberedEmailKey);
+    } catch {
+      // A storage restriction must not interrupt an authenticated session.
+      rememberAccount = false;
+    }
+  }
+
   function resetAccountView() {
+    stopCountdown?.();
     accountGeneration++;
     verification?.abort();
     historyRows = undefined;
     clearRecovery();
     preview = pendingEmail = backupLink = notice = undefined;
     accountView = user ? "account" : splashTab === "register" ? "register" : "password";
-    address = "";
+    resetAddress();
     content.replaceChildren();
     actions.replaceChildren();
     download.replaceChildren();
@@ -406,24 +448,34 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     enterCharacters();
   }
 
-  // Both a restored session and a new sign-in can finish before the game loads
-  // or while another device still owns the save. Use the normal Play path once.
+  function canStartGame() {
+    return user && !busy && !dialog.open && splashTab !== "guest" &&
+      !splash.matches(".hidden, .menu, .leaving") &&
+      (!play || (play.valid() && !play.blocked() && !play.transferring())) &&
+      (!syncState || syncState.key === "synced");
+  }
+
+  // Use the existing title actions so character selection keeps the intended destination.
+  function startFromAccount(button) {
+    if (!canStartGame() || button.disabled || !playButton.classList.contains("ready")) return;
+    selectSplashTab("guest");
+    button.click();
+  }
+
   function enterCharacters() {
-    if (!pendingEntry || pendingEntry !== user?.id || busy || syncPromise || dialog.open ||
-        splash.matches(".hidden, .menu, .leaving") || splashTab === "guest") return;
-    if (play && (!play.valid() || play.blocked() || play.transferring())) return;
-    if (syncState && syncState.key !== "synced") return;
+    if (!pendingEntry || pendingEntry !== user?.id || syncPromise || !canStartGame()) return;
     if (!playButton.classList.contains("ready") || playButton.disabled) {
       gameReady.observe(playButton, {attributes: true, attributeFilter: ["class", "disabled"]});
       return;
     }
-    selectSplashTab("guest");
-    playButton.click();
+    startFromAccount(playButton);
   }
 
   function showAccountView(view) {
     clearRecovery();
+    const switchingRegistration = (accountView === "register") !== (view === "register");
     accountView = view;
+    if (switchingRegistration) resetAddress();
     pendingEmail = undefined;
     notice = undefined;
     render();
@@ -457,15 +509,120 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
   function emailField(form) {
     const input = field(form, "email", {type: "email", autocomplete: "username"});
     input.value = address;
-    input.oninput = () => { address = input.value; };
+    input.oninput = () => {
+      address = input.value;
+      if (notice?.key === "alreadyRegistered") {
+        notice = undefined;
+        status.textContent = "";
+        status.classList.remove("cloud-registered");
+        status.removeAttribute("data-error");
+      }
+    };
+  }
+
+  function loginOptions(form) {
+    const options = document.createElement("div");
+    options.className = "cloud-login-options";
+    const remember = document.createElement("label");
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.name = "rememberAccount";
+    checkbox.disabled = busy;
+    checkbox.checked = rememberAccount;
+    checkbox.onchange = () => {
+      rememberAccount = checkbox.checked;
+      if (!rememberAccount) rememberEmail("");
+    };
+    remember.append(checkbox, label("rememberAccount"));
+
+    const forgot = document.createElement("button");
+    forgot.type = "button";
+    forgot.disabled = busy;
+    forgot.textContent = label("forgotPassword");
+    forgot.onclick = () => showAccountView("resetPassword");
+    options.append(remember, forgot);
+    form.append(options);
+  }
+
+  // Persist only a digest and an absolute expiry. Both password workflows use
+  // the same OTP endpoint. Signup and its resends have their own cooldown.
+  function mailKey(email, registering) {
+    return progressDigest([registering ? "signup" : "otp", email.trim().toLowerCase()]);
+  }
+
+  let persistentCooldowns = true;
+  function readCooldowns() {
+    try {
+      if (persistentCooldowns) cooldowns = JSON.parse(localStorage.getItem(cooldownKey) || "{}");
+    } catch { persistentCooldowns = false; }
+    if (!cooldowns || typeof cooldowns !== "object" || Array.isArray(cooldowns)) cooldowns = {};
+    for (const [key, until] of Object.entries(cooldowns)) {
+      if (!Number.isFinite(until) || until <= Date.now() || until > Date.now() + 60000) delete cooldowns[key];
+    }
+    return cooldowns;
+  }
+
+  function setCooldown(key, seconds) {
+    readCooldowns();
+    if (seconds > 0) cooldowns[key] = Date.now() + seconds * 1000;
+    else delete cooldowns[key];
+    try {
+      if (Object.keys(cooldowns).length) localStorage.setItem(cooldownKey, JSON.stringify(cooldowns));
+      else localStorage.removeItem(cooldownKey);
+    } catch { persistentCooldowns = false; }
+  }
+
+  function mailAction(key, form) {
+    const button = action(key, form ? null : () => run(sendCode, "emailError"), {primary: !!form, form});
+    button.classList.add("cloud-mail-action");
+    if (!form) button.classList.add("cloud-resend");
+    if (busy) return;
+    const registering = accountView === "register";
+    const input = form?.elements.namedItem("email");
+    const email = () => (pendingEmail ?? input?.value ?? user?.email ?? "").trim();
+    const resume = form && action("enterCode", () => run(() => sendCode(true), "emailError"), {primary: true});
+    if (resume) resume.hidden = true;
+    let timer, generation = 0;
+    function tick(until) {
+      // Updating just the button keeps the OTP input, caret and focus intact.
+      const seconds = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+      button.disabled = seconds > 0;
+      button.classList.toggle("primary", !!form && !seconds);
+      button.textContent = seconds ? label("resendWait", {seconds}) : label(key);
+      if (resume) resume.hidden = !seconds;
+      if (seconds) timer = setTimeout(() => tick(until), Math.max(1, until - Date.now() - (seconds - 1) * 1000));
+    }
+    async function refresh() {
+      const current = ++generation;
+      clearTimeout(timer);
+      const value = email();
+      const id = value && Object.keys(readCooldowns()).length ? await mailKey(value, registering) : null;
+      if (current === generation) tick(id ? cooldowns[id] ?? 0 : 0);
+    }
+    function onStorage(event) {
+      if (event.key === cooldownKey || !event.key) void refresh();
+    }
+    input?.addEventListener("input", refresh);
+    window.addEventListener("storage", onStorage);
+    document.addEventListener("visibilitychange", refresh);
+    stopCountdown = () => {
+      ++generation;
+      clearTimeout(timer);
+      input?.removeEventListener("input", refresh);
+      window.removeEventListener("storage", onStorage);
+      document.removeEventListener("visibilitychange", refresh);
+      stopCountdown = undefined;
+    };
+    void refresh();
   }
 
   function renderLogin() {
     if (accountView === "password") {
-      const form = formFor("cloud-save-login", data => run(() => loginWithPassword(address.trim(), data.get("password")), "passwordLoginError"));
+      const form = formFor("cloud-save-login", data => run(() =>
+        loginWithPassword(data.get("email").trim(), data.get("password"), data.has("rememberAccount")), "passwordLoginError"));
       emailField(form);
       field(form, "password", {type: "password", autocomplete: "current-password"});
-      action("forgotPassword", () => showAccountView("resetPassword"));
+      loginOptions(form);
       if (dialog.open) action("register", () => showAccountView("register"));
       action("signIn", null, {primary: true, form});
       return;
@@ -502,9 +659,11 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     else if (!registering || dialog.open) action("backToLogin", () => showAccountView("password"));
     if (verifying) {
       if (!verifyPassword) action("changeEmail", () => showAccountView(accountView));
-      action("send", () => run(sendCode, "emailError"));
+      mailAction("resend");
+      action(registering ? "registerCode" : "verify", null, {primary: true, form});
+    } else {
+      mailAction("send", form);
     }
-    action(registering ? "registerCode" : verifying ? "verify" : "send", null, {primary: true, form});
   }
 
   function newPassword(data) {
@@ -526,12 +685,12 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     paragraph("passwordRule");
     const form = formFor("cloud-save-registration", data => {
       const password = newPassword(data);
-      if (password) void run(() => registerAccount(address.trim(), password), "registerError");
+      if (password) void run(() => sendCode(false, password), "registerError");
     });
     emailField(form);
     newPasswordFields(form);
     if (dialog.open) action("backToLogin", () => showAccountView("password"));
-    action("register", null, {primary: true, form});
+    mailAction("register", form);
   }
 
   function hasPasswordProof() {
@@ -711,6 +870,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
       preview = undefined;
       pendingEmail = undefined;
       accountView = next ? "account" : splashTab === "register" ? "register" : "password";
+      if (!next) resetAddress();
       playerId = undefined;
       passwordProof = undefined;
       notice = undefined;
@@ -764,54 +924,88 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     if (dialog.open) await profile;
   }
 
-  async function loginWithPassword(email, password) {
+  async function loginWithPassword(email, password, remember) {
     const generation = accountGeneration;
     const {session} = check(await client.auth.signInWithPassword({email, password}));
     if (!session?.user) throw new Error("Missing session");
+    if (remember) rememberEmail(session.user.email ?? email);
     setUser(session.user);
     address = "";
     await onSignedIn();
     finishSplashSignIn(generation);
   }
 
-  async function registerAccount(email, password) {
-    const generation = accountGeneration;
-    const {session} = check(await client.auth.signUp({email, password, options: {
-      emailRedirectTo: config.emailRedirectTo, captchaToken: await captchaToken("signup"),
-    }}));
-    if (session?.user) {
-      setUser(session.user);
-      address = "";
-      await onSignedIn();
-      finishSplashSignIn(generation);
-    } else if (accountPanel() && accountGeneration === generation && !user) {
-      pendingEmail = email;
-    }
+  function showRegistered(email) {
+    if (dialog.open) showAccountView("password");
+    else selectSplashTab("login");
+    if (address.toLowerCase() !== email.toLowerCase()) rememberAccount = false;
+    address = email;
+    pendingEmail = undefined;
+    result("alreadyRegistered", true);
   }
 
-  async function sendCode() {
+  async function sendCode(resumeOnly = false, password = null) {
+    const registering = accountView === "register";
     const verifyPassword = accountView === "verifyPassword";
+    const resetting = accountView === "resetPassword";
+    if (!registering && !verifyPassword && !resetting) return;
     const email = (pendingEmail ?? (verifyPassword ? user.email : address)).trim();
     const generation = accountGeneration;
     const owner = user?.id;
     const current = () => accountPanel() && accountGeneration === generation && user?.id === owner;
-    const emailRedirectTo = accountView === "resetPassword" ? config.resetEmailRedirectTo : config.emailRedirectTo;
-    if (accountView === "register") {
-      check(await client.auth.resend({type: "signup", email, options: {emailRedirectTo, captchaToken: await captchaToken("resend")}}));
-    } else if (verifyPassword || accountView === "resetPassword") {
-      // Supabase issues a session when a code is verified. Keep recovery
-      // separate from the game session, cloud sync and other browser tabs.
-      if (!verifyPassword && !recovery) {
-        const {auth} = await createAccountClient({
-          storageKey: storageKey + ":recovery", persistSession: false, autoRefreshToken: false,
-        });
-        if (!current()) return auth.dispose();
-        recovery = {auth};
-      }
-      const auth = verifyPassword ? client.auth : recovery.auth;
-      check(await auth.signInWithOtp({email, options: {shouldCreateUser: false, emailRedirectTo, captchaToken: await captchaToken("otp")}}));
-    } else {
+    const key = await mailKey(email, registering);
+    if (!current()) return;
+    if (resetting && !recovery) {
+      // Verifying recovery must not sign the player into the game.
+      const {auth} = await createAccountClient({
+        storageKey: storageKey + ":recovery", persistSession: false, autoRefreshToken: false,
+      });
+      if (!current()) return auth.dispose();
+      recovery = {auth};
+    }
+    if (readCooldowns()[key]) {
+      pendingEmail = email;
       return;
+    }
+    if (resumeOnly) return;
+
+    const action = registering ? (password ? "signup" : "resend") : "otp";
+    const captcha = await captchaToken(action);
+    if (!current()) return;
+    if (readCooldowns()[key]) {
+      pendingEmail = email;
+      return;
+    }
+    const options = {emailRedirectTo: resetting ? config.resetEmailRedirectTo : config.emailRedirectTo, captchaToken: captcha};
+    let response;
+    if (action === "signup") response = await client.auth.signUp({email, password, options});
+    else if (action === "resend") response = await client.auth.resend({type: "signup", email, options});
+    else {
+      const auth = verifyPassword ? client.auth : recovery.auth;
+      response = await auth.signInWithOtp({email, options: {...options, shouldCreateUser: false}});
+    }
+    const {data, error} = response;
+    // With confirmation enabled GoTrue can return a sanitized user and HTTP
+    // 200 for a duplicate signup. A blank resend response is inconclusive.
+    const duplicate = error?.code === "user_already_exists" || error?.code === "email_exists" ||
+      (!error && !data?.session && Array.isArray(data?.user?.identities) && data.user.identities.length === 0);
+    if (registering && duplicate) {
+      setCooldown(key, 0);
+      if (current()) showRegistered(email);
+      return;
+    }
+    if (error) {
+      const seconds = error.status === 429 && /after (\d+) seconds?\b/i.exec(error.message)?.[1];
+      if (!Number(seconds) || Number(seconds) > 60) throw error;
+      setCooldown(key, Number(seconds));
+    } else if (registering && data.session?.user) {
+      setUser(data.session.user);
+      address = "";
+      await onSignedIn();
+      finishSplashSignIn(generation);
+      return;
+    } else {
+      setCooldown(key, 60);
     }
     if (current()) pendingEmail = email;
   }
@@ -844,6 +1038,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     const signedIn = check(await client.auth.verifyOtp({...credentials, type}));
     const next = signedIn.session?.user;
     if (!next || owner && next.id !== owner) throw new Error("Unexpected session");
+    if (type === "signup") setCooldown(await mailKey(credentials.email, true), 0);
     setUser(next);
     pendingEmail = undefined;
     address = "";
@@ -927,7 +1122,6 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     }
     check(await client.auth.signOut({scope: "local"}));
     setUser(undefined);
-    address = "";
   }
 
   function readRemote(owner, fields = metadata) {

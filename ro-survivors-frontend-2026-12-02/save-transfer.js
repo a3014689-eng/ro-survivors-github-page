@@ -20,7 +20,9 @@ const unsafeKeys = new Set(["__proto__", "constructor", "prototype"]);
 const isProgressKey = key => progressKeys.has(key) || characterKey.test(key);
 const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const isCount = value => Number.isSafeInteger(value) && value >= 0;
-const isCountMap = value => isRecord(value) && Object.values(value).every(isCount);
+// Cloud and portable backups preserve game values verbatim. Slot and sprite
+// indices still have to be usable as indices when restoring a character.
+const isNumberMap = value => isRecord(value) && Object.values(value).every(Number.isFinite);
 
 function readProgress(storage) {
   const entries = new Map();
@@ -43,16 +45,18 @@ function makeSave(entries, exportedAt = new Date().toISOString()) {
 }
 
 function validGear(item) {
-  return isRecord(item) && typeof item.uid === "string" && isCount(item.itemId)
-    && Array.isArray(item.cards) && item.cards.every(card => card === null || isCount(card))
-    && (item.affixes === undefined || Array.isArray(item.affixes))
-    && (item.jewels === undefined || Array.isArray(item.jewels));
+  return isRecord(item) && typeof item.uid === "string" && item.uid.length > 0 && item.uid.length <= 96
+    && Number.isFinite(item.itemId)
+    && ["quality", "refine", "tier", "ilvl"].every(key => item[key] === undefined || Number.isFinite(item[key]))
+    && Array.isArray(item.cards) && item.cards.every(card => card === null || Number.isFinite(card))
+    && (item.affixes === undefined || Array.isArray(item.affixes) && item.affixes.every(a => isRecord(a) && Number.isFinite(a.value)))
+    && (item.jewels === undefined || Array.isArray(item.jewels) && item.jewels.every(j => j === null || typeof j === "string"));
 }
 
 function validAccount(account) {
   return isRecord(account) && ["cards", "materials", "jewels"].every(key =>
-    account[key] === undefined || isCountMap(account[key]))
-    && ["kafra", "dust"].every(key => account[key] === undefined || isCount(account[key]))
+    account[key] === undefined || isNumberMap(account[key]))
+    && ["kafra", "dust"].every(key => account[key] === undefined || Number.isFinite(account[key]))
     && (account.inventory === undefined || Array.isArray(account.inventory) && account.inventory.every(validGear))
     && (account.unlocks === undefined || Array.isArray(account.unlocks));
 }
@@ -63,8 +67,8 @@ function validCharacter(character, rules) {
     && typeof character.name === "string" && /^[\p{L}\p{N} _-]{2,16}$/u.test(character.name)
     && typeof character.job === "string" && rules.isJob(character.job)
     && isCount(character.slot) && character.slot < rules.maxCharacters
-    && (character.level === undefined || isCount(character.level) && character.level > 0)
-    && (character.jobLevel === undefined || isCount(character.jobLevel) && character.jobLevel > 0)
+    && (character.level === undefined || Number.isFinite(character.level))
+    && (character.jobLevel === undefined || Number.isFinite(character.jobLevel))
     && isRecord(character.look) && ["m", "f"].includes(character.look.gender)
     && ["hair", "hairColor", "cloth"].every(key => isCount(character.look[key]))
     && isRecord(character.record)

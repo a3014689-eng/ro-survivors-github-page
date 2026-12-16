@@ -21,6 +21,8 @@ let password;
 let pendingSignup;
 let signupRequests = 0;
 let signupResends = 0;
+let signupFailure;
+let resendFailure;
 let claimedId;
 let lastOtpCreatesUser;
 let otpRequests = 0;
@@ -104,8 +106,9 @@ async function startDevice(base, viewport, seed, enabled = true, protection = nu
         assert.equal(payload.email, email);
         assert.equal(url.searchParams.get("redirect_to"), gameEmailRedirect);
         signupRequests++;
+        if (signupFailure) return route.fulfill(signupFailure);
         if (!password) pendingSignup = payload.password;
-        return route.fulfill({json: authUser});
+        return route.fulfill({json: {...authUser, identities: password ? [] : [{provider:"email"}]}});
       }
       if (url.pathname.endsWith("/resend")) {
         assert.equal(payload.type, "signup");
@@ -113,6 +116,7 @@ async function startDevice(base, viewport, seed, enabled = true, protection = nu
         assert.equal(payload.password, undefined);
         assert.equal(url.searchParams.get("redirect_to"), gameEmailRedirect);
         signupResends++;
+        if (resendFailure) return route.fulfill(resendFailure);
         return route.fulfill({json: {}});
       }
       if (url.pathname.endsWith("/otp")) {
@@ -210,6 +214,33 @@ async function startDevice(base, viewport, seed, enabled = true, protection = nu
   return page;
 }
 
+async function verifyWarningBackup(base) {
+  row = null;
+  const lease = randomUUID(), key = "ro-survivors.account.v1";
+  const protection = {history:[], rpc(name, args) {
+    if (name === "ro_cloud_claim") return {lease_id:lease,head:row && {revision:row.revision,updated_at:row.updated_at}};
+    assert.equal(name,"ro_cloud_commit");
+    assert.equal(args.p_lease,lease);
+    const head = {revision:randomUUID(),updated_at:new Date().toISOString()};
+    row = {...head,save:args.p_save};
+    return head;
+  }};
+  const source = await startDevice(base,{width:1280,height:900},oldCharacter,true,protection);
+  const stash = {kafra:90000000,dust:-2.5,inventory:[],jewels:{"o.critDmg.2":3,"r.basic-mage.4":1}};
+  await source.evaluate(([key,value])=>localStorage.setItem(key,JSON.stringify(value)),[key,stash]);
+  await passwordLogin(source,resetPassword);
+  assert.equal(row.save.data[key].dust,stash.dust);
+  assert.equal(row.save.data[key].kafra,stash.kafra);
+  await source.context().close();
+  const destination = await startDevice(base,{width:390,height:740},null,true,protection);
+  await passwordLogin(destination,resetPassword);
+  const restored = await destination.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
+  assert.equal(restored.kafra,stash.kafra);
+  assert.equal(restored.dust,stash.dust);
+  assert.deepEqual(restored.jewels,stash.jewels);
+  await destination.context().close();
+}
+
 async function verifyRejectedFirstUpload(base) {
   row = null;
   const lease = randomUUID();
@@ -223,20 +254,81 @@ async function verifyRejectedFirstUpload(base) {
   await page.route("**/rpc/ro_cloud_commit",route => {
     attempts++;
     assert.equal(route.request().postDataJSON().p_revision,null);
-    return route.fulfill({status:422,json:{code:"PT422",message:"Invalid or duplicated gear"}});
+    return route.fulfill({status:422,json:{code:"PT422",message:"Invalid inventory"}});
   });
   await page.locator("#sp-login-tab").click();
   const panel = page.locator("#sp-login-panel");
   await panel.locator('input[name="email"]').fill(email);
   await panel.locator('input[name="password"]').fill(resetPassword);
   await panel.locator('input[name="password"]').press("Enter");
-  await panel.getByText(/進度未通過檢查.*裝備資料/).waitFor();
+  await panel.getByText(/進度未通過檢查.*背包/).waitFor();
   await panel.getByRole("button",{name:"查看本機角色"}).click();
   await page.locator("#charselect:not(.hidden)").waitFor();
   await page.locator("#charselect .cloud-sync-status[data-error]").waitFor();
   assert.equal(await storedName(page),oldCharacter.name);
   assert.equal(attempts,1);
   assert.equal(row,null);
+  await page.context().close();
+}
+
+async function verifyLoginOptions(base) {
+  row = null;
+  const page = await startDevice(base, {width: 1280, height: 900}, oldCharacter);
+  const login = page.locator("#sp-login-panel");
+  const remember = login.getByRole("checkbox", {name: "記住帳號"});
+  const address = login.locator('input[name="email"]');
+  const secret = login.locator('input[name="password"]');
+  const readEmail = () => page.evaluate(() => Object.entries(localStorage)
+    .find(([key]) => key.endsWith(":remembered-email"))?.[1]);
+  await checkPasswordLogin(login);
+  assert.ok(!await remember.isChecked());
+  assert.equal(await readEmail(), undefined);
+  await remember.check();
+  const account = await passwordLogin(page, resetPassword, true);
+  assert.equal(await readEmail(), email);
+  assert.ok(await page.evaluate(value => !Object.values(localStorage).some(item => item.includes(value)), resetPassword));
+  await account.locator("#cloud-save-close").click();
+
+  for (const town of [true, false]) {
+    await page.locator("#pb-exit").click();
+    await page.locator("#sp-login-tab").click();
+    await login.getByRole("button", {name: "開始遊玩"}).waitFor();
+    for (const name of ["開始遊玩", "南門組隊聊天", "雲端存檔", "登出"]) {
+      assert.ok(await login.getByRole("button", {name, exact: true}).isVisible());
+    }
+    await login.getByRole("button", {name: town ? "南門組隊聊天" : "開始遊玩"}).click();
+    await page.locator("#charselect:not(.hidden)").waitFor();
+    assert.equal(await page.locator("#btn-play").textContent() === "進入南門組隊聊天", town);
+    assert.equal(await page.locator("#btn-town").isVisible(), !town);
+  }
+
+  await page.locator("#pb-exit").click();
+  await page.locator("#sp-login-tab").click();
+  await login.getByRole("button", {name: "登出"}).click();
+  await checkPasswordLogin(login);
+  assert.equal(await address.inputValue(), email);
+  assert.equal(await secret.inputValue(), "");
+  assert.ok(await remember.isChecked());
+
+  await page.reload({waitUntil: "domcontentloaded"});
+  await checkPasswordLogin(login);
+  assert.ok(await remember.isChecked());
+  assert.equal(await address.inputValue(), email);
+  assert.equal(await secret.inputValue(), "");
+  await page.locator("#sp-register-tab").click();
+  assert.equal(await page.locator('#sp-register-panel input[name="email"]').inputValue(), "");
+  await page.locator("#sp-login-tab").click();
+  await address.fill("wrong@example.test");
+  await secret.fill("invalid-password");
+  await secret.press("Enter");
+  await login.locator("#cloud-save-status[data-error]").waitFor();
+  assert.equal(await readEmail(), email);
+  await remember.uncheck();
+  assert.equal(await readEmail(), undefined);
+  await page.reload({waitUntil: "domcontentloaded"});
+  await checkPasswordLogin(login);
+  assert.equal(await address.inputValue(), "");
+  assert.ok(!await remember.isChecked());
   await page.context().close();
 }
 
@@ -283,6 +375,8 @@ async function verifyManualImport(base) {
   await dialog.getByRole("button", {name: "取消"}).click();
   await page.reload({waitUntil: "domcontentloaded"});
   await page.locator("#sp-login-panel").getByText(/已匯入本機/).waitFor();
+  assert.ok(await page.locator("#sp-login-panel").getByRole("button", {name: "開始遊玩"}).isDisabled());
+  assert.ok(await page.locator("#sp-login-panel").getByRole("button", {name: "南門組隊聊天"}).isDisabled());
   assert.ok(await page.locator("#charselect").isHidden());
   await page.locator("#sp-login-panel").getByRole("button", {name:"雲端存檔"}).click();
   await dialog.getByText(/要上傳匯入的存檔/).waitFor();
@@ -473,6 +567,68 @@ async function openCloudAccount(page) {
   return dialog;
 }
 
+async function advanceTime(page, seconds) {
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.setFixedTime(new Date(now + seconds * 1000));
+}
+
+async function assertCountdown(panel) {
+  const waiting = panel.getByRole("button", {name: /重新寄送（\d+ 秒）/});
+  await waiting.waitFor({timeout: 4000});
+  assert.ok(await waiting.isDisabled());
+  return waiting;
+}
+
+async function verifyExistingAccount(base) {
+  const page = await startDevice(base, {width: 390, height: 740}, null);
+  const registration = page.locator("#sp-register-panel");
+  const login = page.locator("#sp-login-panel");
+  const originalPassword = password;
+  const before = [signupResends, otpRequests];
+  for (const error of [null, "user_already_exists", "email_exists"]) {
+    signupFailure = error ? {status: 422, json: {error_code: error, code: 422, msg: "User already registered"}} : null;
+    await page.locator("#sp-register-tab").click();
+    await registration.locator("input[name=email]").fill(email);
+    await registration.locator("input[name=password]").fill("test-new-password");
+    await registration.locator("input[name=confirmPassword]").fill("test-new-password");
+    await registration.getByRole("button", {name: "註冊帳號", exact: true}).click();
+    await login.getByText("此信箱已註冊，請登入或使用「忘記密碼」。").waitFor({timeout: 5000});
+    assert.equal(await page.locator("#sp-login-tab").getAttribute("aria-selected"), "true");
+    assert.equal(await login.locator("input[name=email]").inputValue(), email);
+    assert.equal(await login.locator("input[name=password]").inputValue(), "");
+    assert.equal(await page.locator('input[autocomplete="one-time-code"]:visible').count(), 0);
+    assert.ok(await login.getByRole("button", {name: "登入", exact: true}).isEnabled());
+    assert.deepEqual([signupResends, otpRequests], before);
+    assert.equal(password, originalPassword);
+  }
+  signupFailure = null;
+  await login.getByRole("button", {name:"忘記密碼"}).click();
+  assert.equal(await login.locator("input[name=email]").inputValue(), email);
+  assert.ok(await login.getByRole("button", {name:"寄送驗證碼"}).isEnabled());
+
+  // A code was already sent from another device. Use Auth's remaining
+  // seconds, not a fresh minute. A duplicate response must leave the OTP view.
+  await page.clock.setFixedTime(new Date());
+  signupFailure = {status:429,json:{code:429,error_code:"over_email_send_rate_limit",
+    msg:"For security purposes, you can only request this after 17 seconds."}};
+  await page.locator("#sp-register-tab").click();
+  await registration.locator("input[name=email]").fill(email);
+  await registration.locator("input[name=password]").fill(firstPassword);
+  await registration.locator("input[name=confirmPassword]").fill(firstPassword);
+  await registration.getByRole("button", {name: "註冊帳號", exact:true}).click();
+  const remaining = await assertCountdown(registration);
+  assert.equal(await remaining.textContent(), "重新寄送（17 秒）");
+  signupFailure = null;
+  resendFailure = {status:422, json:{error_code:"email_exists", msg:"Email already exists"}};
+  await advanceTime(page, 17);
+  await registration.getByRole("button", {name:"重新寄送", exact:true}).click();
+  await login.getByText(/此信箱已註冊/).waitFor({timeout: 5000});
+  assert.equal(await login.locator("input[name=email]").inputValue(), email);
+  assert.equal(await page.locator('input[name=code]:visible').count(), 0);
+  resendFailure = null;
+  await page.context().close();
+}
+
 async function verifyPasswordChange(dialog, {forgot = false, wrongFirst = false} = {}) {
   if (forgot) {
     await dialog.getByRole("button", {name: "忘記密碼"}).click();
@@ -484,6 +640,7 @@ async function verifyPasswordChange(dialog, {forgot = false, wrongFirst = false}
   await dialog.getByRole("button", {name: "寄送驗證碼"}).click();
   const code = dialog.locator('input[autocomplete="one-time-code"]');
   await code.waitFor();
+  await assertCountdown(dialog);
   const expectedRedirect = forgot ? resetEmailRedirect : gameEmailRedirect;
   assert.equal(lastOtpRedirect, expectedRedirect);
   assert.match(await dialog.innerText(), new RegExp(forgot ? resetEmailSubject : gameEmailSubject));
@@ -494,8 +651,11 @@ async function verifyPasswordChange(dialog, {forgot = false, wrongFirst = false}
     await code.fill("000000");
     await code.press("Enter");
     await dialog.locator("#cloud-save-status[data-error]").waitFor();
+    await assertCountdown(dialog);
     lastOtpRedirect = undefined;
-    await dialog.getByRole("button", {name: "寄送驗證碼"}).click();
+    await advanceTime(dialog.page(), 61);
+    await dialog.getByRole("button", {name: "重新寄送", exact:true}).click();
+    await assertCountdown(dialog);
   }
   await code.fill("083912");
   assert.equal(lastOtpRedirect, expectedRedirect);
@@ -608,6 +768,7 @@ try {
   await account.getByText("兩次輸入的密碼不同。").waitFor();
   assert.equal(signupRequests, 0);
   await account.locator('input[name="confirmPassword"]').fill(firstPassword);
+  await origin.clock.setFixedTime(new Date());
   await account.getByRole("button", {name: "註冊帳號", exact: true}).click();
   const registrationCode = account.locator('input[autocomplete="one-time-code"]');
   await registrationCode.waitFor();
@@ -616,7 +777,30 @@ try {
   assert.doesNotMatch(await account.innerText(), /xAI Dating|使用密碼登入|返回登入/i);
   assert.equal(signupRequests, 1);
   assert.equal(password, undefined);
-  await account.getByRole("button", {name: "寄送驗證碼"}).click();
+  const waiting = await assertCountdown(account);
+  assert.equal(await waiting.textContent(), "重新寄送（60 秒）");
+  assert.ok(await origin.evaluate(address => !Object.entries(localStorage)
+    .some(([key, value]) => key.endsWith(":mail-cooldowns") && value.includes(address)), email));
+  await registrationCode.fill("083");
+  await advanceTime(origin, 30);
+  await account.getByRole("button", {name: "重新寄送（30 秒）", exact: true}).waitFor({timeout: 4000});
+  assert.equal(await registrationCode.inputValue(), "083");
+  assert.ok(await waiting.isDisabled());
+  assert.equal(signupResends, 0);
+  await origin.reload({waitUntil:"domcontentloaded"});
+  await registerTab.click();
+  await account.locator("input[name=email]").fill("other@example.test");
+  assert.ok(await account.getByRole("button", {name: "註冊帳號"}).isEnabled());
+  await account.locator("input[name=email]").fill(email.toUpperCase());
+  await assertCountdown(account);
+  await account.locator("input[name=email]").fill(email);
+  await account.getByRole("button", {name: "輸入驗證碼"}).click();
+  await assertCountdown(account);
+  assert.equal(signupRequests, 1);
+  assert.equal(signupResends, 0);
+  await advanceTime(origin, 31);
+  await account.getByRole("button", {name: "重新寄送", exact:true}).click();
+  await assertCountdown(account);
   await registrationCode.fill("083912");
   assert.equal(signupResends, 1);
   assert.match(await account.innerText(), new RegExp(signupEmailSubject));
@@ -725,6 +909,7 @@ try {
   await restore.getByRole("button", {name: "取消", exact: true}).click();
   await checkPasswordLogin(restore);
   assert.equal(password, updatedPassword);
+  await advanceTime(destination, 61);
   await verifyPasswordChange(restore, {forgot: true});
   await saveNewPassword(restore, resetPassword);
   await checkPasswordLogin(restore);
@@ -757,6 +942,12 @@ try {
   await verifyManualImport(base);
   console.log("Checking first login with a rejected upload and local play");
   await verifyRejectedFirstUpload(base);
+  console.log("Checking unusual numeric values on first upload and restore on another device");
+  await verifyWarningBackup(base);
+  console.log("Checking remembered email, sign-out, signed-in Play and South Gate entry");
+  await verifyLoginOptions(base);
+  console.log("Checking existing-account registration guidance and recovery");
+  await verifyExistingAccount(base);
   assert.deepEqual(errors, []);
   console.log("Cloud save verified in independent desktop and mobile browser contexts");
 } finally {
