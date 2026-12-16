@@ -368,6 +368,22 @@ try {
       await page.screenshot({path:fileURLToPath(new URL(`${name}-hud.png`,artifacts)),clip:{x:width-560,y:0,width:560,height:440}});
     }
   }
+  // A cached renderer can still export the old speed toggle under the same
+  // module URL. Only replace that export, leaving its settings internals intact.
+  const renderer = await readFile(new URL("../ro-survivors-frontend-2026-12-02/build/soul_linker-JI7_ZzFw.js", import.meta.url), "utf8");
+  assert.ok(renderer.includes("GY as hS"));
+  await page.route("**/build/soul_linker-JI7_ZzFw.js", route => route.fulfill({
+    contentType: "text/javascript",
+    body: renderer.replace("GY as hS", "legacyToggle as hS") + "\nfunction legacyToggle() {}",
+  }));
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => window.__battleTest && !document.querySelector("#sp-play").disabled, undefined, { timeout: 120000 });
+  await page.evaluate(() => window.__battleTest.start());
+  await checkSpeed(1);
+  for (const speed of [2, 3, 1]) {
+    await control("speed").tap();
+    await checkSpeed(speed);
+  }
   assert.deepEqual(errors, []);
   console.log("Battle controls passed: T3 difficulty and resume, 1/2/3x simulation and keyboard, auto choices/payment, auto deity, compact rewards, exit, desktop/mobile/landscape layout.");
 } catch (error) {
