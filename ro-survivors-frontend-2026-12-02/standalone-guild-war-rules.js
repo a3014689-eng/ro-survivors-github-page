@@ -1,3 +1,4 @@
+import {towerSkillSelection} from "./standalone-tower-skills.js";
 import {WAR_JOBS,WAR_CARDS,WAR_ACTIONS,WAR_MONSTERS,WAR_VISUALS,WAR_WEAPONS,WAR_TALENTS} from "./standalone-guild-war-catalog.js";
 export {WAR_JOBS,WAR_CARDS,WAR_ACTIONS,WAR_MONSTERS,WAR_WEAPONS,WAR_TALENTS};
 
@@ -9,11 +10,22 @@ export const WAR_MAP = "prt_throne";
 export const CELL = 32;
 export const CENTER = Object.freeze({id:0,x:70*CELL,y:50*CELL});
 export const HALL = Object.freeze({x0:50*CELL,x1:90*CELL-1,y0:15*CELL,y1:100*CELL-1});
-export const WAR_PROTOCOL = 3;
+export const WAR_PROTOCOL = 5;
 export const targetNid = id => id<0 ? -2*id : id*2+1;
-export const METAL_HP = 18000;
-export const PVP_RATIO = 0.1;
+export const METAL_HP = 142000;
+export const METAL_PROTECTION_MS = 30000;
+export const PVP_RATIO = 0.05;
 export const RESPAWN = 7000;
+export const MAX_PERSONAL_LEVELS=5;
+export const MAX_EXTRA_CHESTS=2;
+export const guaranteedChests=level=>Math.floor(level/5);
+export const chestLimit=level=>guaranteedChests(level)+MAX_EXTRA_CHESTS;
+// Same requirements as expedition gems. The catalog check compares the
+// server-side curve with the native engine without importing it on the server.
+export function warXpNext(level){
+  const xp=6+level*7+level*level*.8;
+  return Math.max(4,Math.ceil(xp*Math.min(1,.35+.65*(level-1)/24)));
+}
 export const SLOTS = {
   weapon:["武器",2],headgear:["頭飾",1],shield:["盾牌",1],armor:["鎧甲",1],
   garment:["披肩",1],shoes:["鞋子",1],accessory:["飾品",2],
@@ -97,12 +109,12 @@ export function freshBuild(job) {
   for(const slot of Object.keys(warSlots(weapon)))if(slot!=="weapon")gear[slot]=gearOptions(job,slot)[0];
   if(gear.armor===SCOUT)Object.assign(gear,{headgear:1,armor:1,garment:1,shoes:1});
   if(gear.armor===CASTER)Object.assign(gear,{headgear:1,accessory:1});
-  return {skills:[def.start],gear,cards:[],talents:{},spec:null};
+  return {skills:[],gear,cards:[],talents:{},spec:null};
 }
 
 // The game bundle stays out of the server. Use its exported branch thresholds,
 // prerequisite ranks and mutually exclusive paths to check the final tree.
-export function validWarTalents(job,talents,spec){
+export function validWarTalents(job,talents,spec,gender){
   const def=WAR_JOBS[job];
   if(!def||!talents||typeof talents!=="object"||Array.isArray(talents)||
      (spec!==null&&(!def.base||![0,1,2].includes(spec))))return false;
@@ -110,7 +122,7 @@ export function validWarTalents(job,talents,spec){
   for(const [id,rank] of entries){
     if(!Object.hasOwn(WAR_TALENTS,id))return false;
     const t=WAR_TALENTS[id];
-    if((t.job!==job&&t.job!==def.base)||(def.base&&t.job===job&&spec!==t.branch)||
+    if((t.gender&&t.gender!==gender)||(t.job!==job&&t.job!==def.base)||(def.base&&t.job===job&&spec!==t.branch)||
        !Number.isInteger(rank)||rank<1||rank>t.max)return false;
     totals[t.job]=(totals[t.job]??0)+rank;
     if(totals[t.job]>WAR_JOBS[t.job].points)return false;
@@ -132,17 +144,38 @@ export function validWarTalents(job,talents,spec){
   }
   return true;
 }
-// A local draft may have empty skill slots. Only warBuild can authorize entry.
+// Ordinary starter-pool skills do not require a learn node. Every other
+// spell needs its own learned node, including each advanced mastery.
+export function warSkillPool(job,{gear,talents,spec},gender){
+  return WAR_JOBS[job].skills.filter(id=>{
+    if(!skillFits(id,gear.weapon))return false;
+    const key=WAR_ACTIONS[id].talent;
+    if(!key)return true;
+    const node=WAR_TALENTS[key];
+    return talents[key]>0&&(!node.gender||node.gender===gender)&&
+      (!WAR_JOBS[node.job].base||spec===node.branch);
+  });
+}
+export function warSkillSelection(job,build,gender){
+  const starts=[];
+  // Use the same canonical order as the server's locked talent map.
+  for(const id of Object.keys(build.talents).sort()){
+    const t=WAR_TALENTS[id];
+    if(t.start&&build.talents[id]>0&&(!t.startShield||build.gear.shield!==undefined))starts.push(t.start);
+  }
+  return towerSkillSelection(warSkillPool(job,build,gender),starts,build.skills,WAR_JOBS[job].limit);
+}
+// Only manual choices cross the wire. The server always derives the fixed slots.
 export function warDraft(job, input, gender) {
   if (!Object.hasOwn(WAR_JOBS,job) || !input || Object.keys(input).some(k=>!["skills","gear","cards","talents","spec"].includes(k))) return null;
   const {skills,gear,cards,talents,spec}=input, def=WAR_JOBS[job];
-  if(!validWarTalents(job,talents,spec))return null;
+  if(!validWarTalents(job,talents,spec,gender))return null;
   if(!gear||Array.isArray(gear)||!Number.isInteger(gear.weapon)||!WAR_WEAPONS[gear.weapon])return null;
   const slots=warSlots(gear.weapon);
   if(Object.keys(gear).length!==Object.keys(slots).length||
      Object.keys(slots).some(k=>!Object.hasOwn(gear,k)||!gearOptions(job,k,gender).includes(gear[k])))return null;
   if (!Array.isArray(skills) || skills.length>def.limit ||
-      new Set(skills).size!==skills.length || skills.some(id=>!def.skills.includes(id)||!skillFits(id,gear.weapon))) return null;
+      warSkillSelection(job,input,gender).chosen.length!==skills.length) return null;
   if (!Array.isArray(cards)||cards.length>9||new Set(cards).size!==cards.length) return null;
   const counts={};
   for(const id of cards){
@@ -156,7 +189,7 @@ export function warDraft(job, input, gender) {
 }
 export function warBuild(job,input,gender) {
   const build=warDraft(job,input,gender);
-  if(!build || build.skills.length!==WAR_JOBS[job].limit)return null;
+  if(!build)return null;
   build.cards.sort((a,b)=>a-b);
   return build;
 }

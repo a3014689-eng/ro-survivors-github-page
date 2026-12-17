@@ -1,13 +1,15 @@
 // Produce data only. The battle service must not execute the browser bundle.
 import {writeFile, readFile} from "node:fs/promises";
 import {fileURLToPath} from "node:url";
+import {advancedSkillsFor,registerAdvancedTalents} from "../ro-survivors-frontend-2026-12-02/standalone-advanced-skills.js";
+import {glastAdvancement} from "../ro-survivors-frontend-2026-12-02/standalone-glast-heim-story.js";
 const root = new URL("../ro-survivors-frontend-2026-12-02/", import.meta.url);
 const target = new URL("standalone-guild-war-catalog.js",root);
 globalThis.document={createElement:()=>({relList:{supports:()=>true},getContext:()=>({})}),addEventListener(){},querySelectorAll:()=>[]};
 globalThis.window={addEventListener(){},matchMedia:()=>({matches:false,addEventListener(){}})};
 globalThis.localStorage={getItem(){},setItem(){}};
 globalThis.location=new URL("http://localhost/");
-const {c5:stages, cH:tile, bG:cards, bw:monsters, J:first,c:second, g:skills, d:talents, f2:pool, eI:slots,
+const {c5:stages, cH:tile, bG:cards, bw:monsters, J:first,c:second, g:skills, d:talents, f2:pool, eI:slots,eJ:xpNext,
   bg:items, bS:costumes, bM:cartJobs, bV:itemJobs, bf:twoHanded, eM:basic, ct:starter, cy:caps, talentRowRequirement} =
   await import(new URL("build/soul_linker-JI7_ZzFw.js",root));
 
@@ -39,8 +41,28 @@ const visuals={
 };
 
 const preferred={assassin:1252,monk:1803,taekwon:1803,star_gladiator:1803,sage:1550,priest:1601};
+// The browser registers these after loading the main bundle. Read the same
+// routes here, including the two different performer trees.
+const advanced=new Map(),unlock=new Map();
+for(const {id:job} of second){
+  for(const gender of ["m","f"]){
+    const hero={job,look:{gender}};
+    hero.advancedJob=glastAdvancement(hero)?.id;
+    for(const skill of advancedSkillsFor(hero)){
+      advanced.set(skill.id,{...skill,gender:advanced.has(skill.id)?undefined:gender});
+    }
+  }
+}
+registerAdvancedTalents(talents,second,(_,zh)=>zh);
 for(const t of Object.values(talents)){
-  if(t.advanced)continue;
+  if(t.learn)unlock.set(t.learn,t.id);
+  if(t.advanced){
+    const skill=advanced.get(t.mod.skill);
+    if(!skill||skill.branch!==t.branch)throw Error("Invalid advanced node "+t.id);
+    unlock.set(skill.id,t.id);
+    nodes[t.id]={job:t.job,branch:t.branch,row:t.row,max:t.maxRank,points:0,gender:skill.gender,advanced:true};
+    continue;
+  }
   // Server HP is authoritative. All other effects run in the native loadout.
   const hp=[];
   for(let rank=1;rank<=t.maxRank;rank++){
@@ -49,29 +71,40 @@ for(const t of Object.values(talents)){
     if(stats.maxHp||stats.maxHpPct)hp.push([stats.maxHp,stats.maxHpPct]);
   }
   if(hp.length&&(hp.length!==t.maxRank||t.weapons||t.needsShield))throw Error("Review HP talent "+t.id);
+  if(t.start&&(!skills[t.start.skill]?.create||t.start.level!==1||t.weapons))throw Error("Review start talent "+t.id);
   nodes[t.id]={job:t.job,branch:t.branch,row:t.row,max:t.maxRank,
+    start:t.start?.skill,startShield:t.start&&t.needsShield||undefined,
     points:talentRowRequirement(t.job,t.branch,t.row),req:t.req,req2:t.req2,path:t.path,hp:hp.length?hp:undefined};
 }
 const poolIds=new Set(stages.prt_castle.waves.flatMap(wave=>wave.pool));
 poolIds.add("skel_soldier");
 for (const id of poolIds) {
-  const {hp,damage,speed,radius}=monsters[id];
-  mobs[id]={hp,damage,speed,radius};
+  const {hp,damage,speed,radius,exp}=monsters[id];
+  mobs[id]={hp,damage,speed,radius,exp};
+}
+if(process.argv.includes("--check")){
+  const {warXpNext}=await import(new URL("standalone-guild-war-rules.js",root));
+  for(let level=1;level<=200;level++)if(warXpNext(level)!==xpNext(level))throw Error("Update the guild war XP curve");
 }
 if(tile!==64)throw Error("Update the throne-room walk grid for the new tile size.");
 for(const job of [...first,...second]) {
-  // Use a uniform pool per class, independent of save progression/talents.
-  const learned=Object.values(talents).filter(t=>t.job===job.id&&t.learn).map(t=>t.learn);
-  const ids=pool(job.id,learned).map(s=>s.id);
+  const learned=[...unlock].filter(([,id])=>nodes[id].job===job.id).map(([skill])=>skill);
+  const ids=[...new Set([...pool(job.id).map(s=>s.id),...learned])];
   if(!ids.includes(job.start)) throw Error(job.id);
   const weapon=preferred[job.id]??(starter[job.id]??starter[job.base]).find(id=>items[id].slot==="weapon");
   if(!weapons.some(w=>w.id===weapon&&w.jobs.includes(job.id)))throw Error("Missing weapon for "+job.id);
   jobs[job.id]={base:job.base,points:caps[job.rank??1],weapon,start:job.start,limit:slots(job.rank),skills:ids};
   for(const id of ids){
+    const talent=unlock.get(id),promoted=advanced.get(id);
+    if(promoted){
+      actions[id]={type:promoted.type,cd:promoted.cooldown,element:promoted.tags.at(-1),
+        magic:promoted.tags.includes("magic")||undefined,melee:promoted.tags.includes("melee")||undefined,talent};
+      continue;
+    }
     const skill=skills[id], weapon=skill.create();
     let cd;
     try { cd=weapon.cooldown(); } catch { cd=weapon.cdBase; }
-    actions[id]={type:skill.type,cd:Number(cd)||5,
+    actions[id]={type:skill.type,cd:Number(cd)||5,talent,
       element:weapon.element||"neutral",magic:skill.tags?.includes("magic")||undefined,
       melee:skill.tags?.includes("melee")||undefined,shield:skill.needsShield,
       weapons:skill.weapons&&weapons.filter(w=>skill.weapons.includes(items[w.id].wtype)).map(w=>w.id)};

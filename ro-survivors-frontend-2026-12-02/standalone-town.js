@@ -198,7 +198,9 @@ export async function mountSouthGateTown({ lobby, area, three, camera, tileSize,
     inspect:peerId=>inspector?.request(peerId)});
   const detachGuild = guildService?.attachTown({
     contact: townFriends.presence, root: ui.root,
-    busy: () => !!(partyUI?.room || partyUI?.working || quickParty?.seeking || pvpChallenges?.busy),
+    busy: () => !!(partyUI?.working || quickParty?.seeking || pvpChallenges?.busy),
+    warParty: () => partyUI?.room ? partyUI.warParty() : undefined,
+    takeWarParty: () => partyUI?.takeWarParty(),
     syncGuild: chatUI.syncGuild, readingGuild: () => chatUI.chat.currentChannel === "guild",
     refresh() {
       paintGuildBadge(lobby.nameLabel, guildService.badge());

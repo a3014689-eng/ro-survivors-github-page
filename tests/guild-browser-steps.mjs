@@ -86,7 +86,7 @@ export async function verifyGuilds({url,device,alice,bob,novice,newcomer,recruit
     await p.locator("#guild-close").click();
     await p.locator("#btn-create").click();
     if(war&&account===bob)await p.locator("#cc-jobs .job-btn").nth(1).click();
-    await p.locator("#cc-name").fill(account===recruit?"FreeHero":"SameHero");
+    await p.locator("#cc-name").fill(account===recruit?"FreeHero":war&&account===bob?"WarMage":"SameHero");
     await p.locator("#cc-ok").click();
     await p.locator("#btn-town").click();
     await p.locator('#south-gate-town[data-connection="online"]').waitFor({timeout:60000});

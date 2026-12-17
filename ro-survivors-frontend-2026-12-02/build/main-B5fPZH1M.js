@@ -52,6 +52,7 @@ import { showPartyLootDrop, clearPartyLootDrops } from "../standalone-party-loot
 import { installPartyPickerTaps } from "../standalone-party-picker-taps.js";
 import { createSkillJewelCatalog } from "../standalone-skill-jewels.js";
 import { createStandaloneJeweler } from "../standalone-jeweler.js";
+import { towerSkillSelection } from "../standalone-tower-skills.js";
 import { createStandaloneTowerStore, StandaloneTowerError } from "../standalone-tower.js";
 import { createStandaloneTowerRuntime } from "../standalone-tower-runtime.js";
 import { createStandaloneCollectionStore, showStandaloneCollection, createStandaloneWikiSection } from "../standalone-content.js";
@@ -436,7 +437,7 @@ function canChooseSpecialization(character, branch) {
 }
 function activeAdvancedTalents(character, chosen = chosenSpecializations(character)) {
   // Keep already invested mastery IDs usable when old saves move into the three native branches.
-  return new Set(isStandaloneGame() ? advancedTalentIdsFor(character).map(id=>It[id])
+  return new Set(isStandaloneGame() ? (character.warTalentIds??advancedTalentIdsFor(character)).map(id=>It[id])
     .filter(talent=>talent&&(chosen.includes(talent.branch)||(character.talents[talent.id]??0)>0)) : []);
 }
 function HI(a) {
@@ -3500,7 +3501,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
       `花費 ${X} 點卡普拉點數重置專精？兩條專精的點數會返還，可以重新選擇專精。目前有 ${Z} 點。`,
       `Reiniciar as especializações por ${X} Pontos Kafra? Você recupera os pontos e pode escolher duas árvores novamente. Você tem ${Z}.`,
       `${X}カプラポイントで専門化をリセットしますか？才能ポイントが返還され、二つのツリーを選び直せます。所持：${Z}。`,
-    ) : d("¿Reiniciar la especialización por {price} Puntos Kafra? Recuperas los puntos de tus árboles de {job} y vuelves a elegir una de sus tres ramas. Tienes {kafra}.",{price:X,job:La(_e(t.job),t.look.gender),kafra:Z});if(Z<X)return qe(P,`${ae}<br><span class="error">${d("No tienes Puntos Kafra suficientes.")}</span>`,[{label:d("Cerrar")}]);ga(P,ae,d("Reiniciar"),()=>{X&&qw(-X);for(const id of Object.keys(t.talents)){const talent=It[id];if(talent?.job===t.job&&I.includes(talent.branch))delete t.talents[id];}delete t.spec,delete t.secondarySpec,n(),Gh={reset:I},H.ui("ef_blessing",.3),Ja()})},Se("cp-stat-reset").onclick=()=>{_r(t.level,zi())!==_r(t.level,t.stats)&&ga(d("Reiniciar estadísticas"),d("¿Reiniciar las estadísticas? Recuperas todos los puntos de estado."),d("Reiniciar"),()=>{t.stats=zi(),n(),Ja()})},sk("equip"),Ja(),U3(),gt("charpanel")}const T1=a=>{var e;if(a.pvpWeapon)return a.pvpWeapon.wtype;return(e=zo(a).find(t=>t.slot==="weapon"))==null?void 0:e.def.wtype},NA=a=>a.pvpWeapon?!!a.pvpShield:Dc(a);function zf(a,e){const ownSpec = !e.advanced; const t=a.talents[e.id]??0; if(!ownSpec)return `<b>${ot(e.name)}</b> <span class="muted">${d("Rango {r}/{max}",{r:t,max:e.maxRank})}</span><p class="advanced-talent-kind">${glastText("Advanced second job", "進階二轉")} · ${yc[e.job][e.branch].name}</p>${advancedTalentDetails(e,t)}<p class="muted">${t>0?glastText("Choose this skill in expedition level-ups to auto-cast it.", "遠征升級時選取此技能後會自動施放。"):glastText("Invest 1 talent point to add this skill to expedition level-up cards.", "投入 1 點天賦後，此技能才會進入遠征卡池。")}</p>${!activeAdvancedTalents(a).has(e)?`<p class="req">${glastText("Complete the advanced promotion and choose this specialization to unlock.", "需完成進階二轉，並選定這條專精。")}</p>`:""}`; const s=s5(e,a.talents),n=t5(e).map(i=>It[i]).filter(i=>i&&(a.talents[i.id]??0)<i.maxRank);let o="";if(e.weapons){const i=T1(a),r=e.weapons.includes(i??""),l=r?d("Activo con tu arma actual."):i?d("Ahora no hace nada: llevas {weapon}.",{weapon:Hm(i)}):d("Ahora no hace nada: no llevas arma.");o=`<div class="tip-weapon ${r?"on":"off"}"><b>${d("Solo con {weapons}",{weapons:e.weapons.map(Hm).join(d(" o "))})}</b><br>${l}</div>`}if(e.needsShield){const i=NA(a);o+=`<div class="tip-weapon ${i?"on":"off"}"><b>${d("Solo con escudo")}</b><br>${i?d("Activo con tu equipo actual."):d("Ahora no hace nada: no llevas escudo.")}</div>`}return`<b>${ot(e.name)}</b>${Gi(e.name)?` <span class="ro-orig">(${ot(Gi(e.name))})</span>`:""} <span class="muted">${d("Rango {r}/{max}",{r:t,max:e.maxRank})}</span>${o}<br>${t>0?ot(e.desc(t)):ot(e.desc(1))}${t>0&&t<e.maxRank?`<br><span class="next">${d("Siguiente rango")}: ${ot(e.desc(t+1))}</span>`:""}${jG(a,e)}${ownSpec&&e.job===a.job&&chosenSpecializations(a).length>0&&!chosenSpecializations(a).includes(e.branch)&&!canChooseSpecialization(a,e.branch)?`<br><span class="req">${d("No es tu especialización: para cambiarla, reiníciala en este panel ({price} Puntos Kafra).",{price:Sb})}</span>`:""}${ownSpec&&e.job===a.job&&A1(a)?`<br><span class="req">${d("Antes elige una especialización con el botón de su rama.")}</span>`:""}${s?"":`<br><span class="req">${d("Requiere {n} puntos en {branch}.",{n:talentRowRequirement(e.job,e.branch,e.row),branch:yc[e.job][e.branch].name})}</span>`}${n.map(i=>`<br><span class="req">${d("Requiere {talent} al máximo ({n}/{max}).",{talent:ot(i.name),n:a.talents[i.id]??0,max:i.maxRank})}</span>`).join("")}`}function jG(a,e){var i;if(!e.path)return"";const t=yc[e.job][e.branch].paths??{},s=t[e.path],n=a5(e,a.talents),o=s?`<br><span class="path">${d("Camino")}: <b>${ot(s.name)}</b> — ${ot(s.desc)}</span>`:"";return n?`${o}<br><span class="req">${d("Camino cerrado: ya vas por {path}. Los dos caminos de una skill no se juntan.",{path:ot(((i=t[n])==null?void 0:i.name)??n)})}</span>`:o}function A1(a){return specializationLimit(a)>0&&chosenSpecializations(a).length===0}
+    ) : d("¿Reiniciar la especialización por {price} Puntos Kafra? Recuperas los puntos de tus árboles de {job} y vuelves a elegir una de sus tres ramas. Tienes {kafra}.",{price:X,job:La(_e(t.job),t.look.gender),kafra:Z});if(Z<X)return qe(P,`${ae}<br><span class="error">${d("No tienes Puntos Kafra suficientes.")}</span>`,[{label:d("Cerrar")}]);ga(P,ae,d("Reiniciar"),()=>{X&&qw(-X);for(const id of Object.keys(t.talents)){const talent=It[id];if(talent?.job===t.job&&I.includes(talent.branch))delete t.talents[id];}delete t.spec,delete t.secondarySpec,n(),Gh={reset:I},H.ui("ef_blessing",.3),Ja()})},Se("cp-stat-reset").onclick=()=>{_r(t.level,zi())!==_r(t.level,t.stats)&&ga(d("Reiniciar estadísticas"),d("¿Reiniciar las estadísticas? Recuperas todos los puntos de estado."),d("Reiniciar"),()=>{t.stats=zi(),n(),Ja()})},sk("equip"),Ja(),U3(),gt("charpanel")}const T1=a=>{var e;if(a.pvpWeapon)return a.pvpWeapon.wtype;return(e=zo(a).find(t=>t.slot==="weapon"))==null?void 0:e.def.wtype},NA=a=>a.pvpWeapon?!!a.pvpShield:Dc(a);function zf(a,e){const ownSpec = !e.advanced; const t=a.talents[e.id]??0; if(!ownSpec)return `<b>${ot(e.name)}</b> <span class="muted">${d("Rango {r}/{max}",{r:t,max:e.maxRank})}</span><p class="advanced-talent-kind">${glastText("Advanced second job", "進階二轉")} · ${yc[e.job][e.branch].name}</p>${advancedTalentDetails(e,t)}<p class="muted">${a.warTalentIds?(t>0?"已解鎖，可在「出戰技能」選擇。":"投入 1 點天賦後，這招才會出現在「出戰技能」。"):t>0?glastText("Choose this skill in expedition level-ups to auto-cast it.", "遠征升級時選取此技能後會自動施放。"):glastText("Invest 1 talent point to add this skill to expedition level-up cards.", "投入 1 點天賦後，此技能才會進入遠征卡池。")}</p>${!activeAdvancedTalents(a).has(e)?`<p class="req">${glastText("Complete the advanced promotion and choose this specialization to unlock.", "需完成進階二轉，並選定這條專精。")}</p>`:""}`; const s=s5(e,a.talents),n=t5(e).map(i=>It[i]).filter(i=>i&&(a.talents[i.id]??0)<i.maxRank);let o="";if(e.weapons){const i=T1(a),r=e.weapons.includes(i??""),l=r?d("Activo con tu arma actual."):i?d("Ahora no hace nada: llevas {weapon}.",{weapon:Hm(i)}):d("Ahora no hace nada: no llevas arma.");o=`<div class="tip-weapon ${r?"on":"off"}"><b>${d("Solo con {weapons}",{weapons:e.weapons.map(Hm).join(d(" o "))})}</b><br>${l}</div>`}if(e.needsShield){const i=NA(a);o+=`<div class="tip-weapon ${i?"on":"off"}"><b>${d("Solo con escudo")}</b><br>${i?d("Activo con tu equipo actual."):d("Ahora no hace nada: no llevas escudo.")}</div>`}return`<b>${ot(e.name)}</b>${Gi(e.name)?` <span class="ro-orig">(${ot(Gi(e.name))})</span>`:""} <span class="muted">${d("Rango {r}/{max}",{r:t,max:e.maxRank})}</span>${o}<br>${t>0?ot(e.desc(t)):ot(e.desc(1))}${t>0&&t<e.maxRank?`<br><span class="next">${d("Siguiente rango")}: ${ot(e.desc(t+1))}</span>`:""}${jG(a,e)}${ownSpec&&e.job===a.job&&chosenSpecializations(a).length>0&&!chosenSpecializations(a).includes(e.branch)&&!canChooseSpecialization(a,e.branch)?`<br><span class="req">${d("No es tu especialización: para cambiarla, reiníciala en este panel ({price} Puntos Kafra).",{price:Sb})}</span>`:""}${ownSpec&&e.job===a.job&&A1(a)?`<br><span class="req">${d("Antes elige una especialización con el botón de su rama.")}</span>`:""}${s?"":`<br><span class="req">${d("Requiere {n} puntos en {branch}.",{n:talentRowRequirement(e.job,e.branch,e.row),branch:yc[e.job][e.branch].name})}</span>`}${n.map(i=>`<br><span class="req">${d("Requiere {talent} al máximo ({n}/{max}).",{talent:ot(i.name),n:a.talents[i.id]??0,max:i.maxRank})}</span>`).join("")}`}function jG(a,e){var i;if(!e.path)return"";const t=yc[e.job][e.branch].paths??{},s=t[e.path],n=a5(e,a.talents),o=s?`<br><span class="path">${d("Camino")}: <b>${ot(s.name)}</b> — ${ot(s.desc)}</span>`:"";return n?`${o}<br><span class="req">${d("Camino cerrado: ya vas por {path}. Los dos caminos de una skill no se juntan.",{path:ot(((i=t[n])==null?void 0:i.name)??n)})}</span>`:o}function A1(a){return specializationLimit(a)>0&&chosenSpecializations(a).length===0}
 const Mv = (a, chosen = chosenSpecializations(a)) => {
   const advanced = activeAdvancedTalents(a,chosen);
   if (advanced.size) return [...chosen,...[...advanced].map(talent=>talent.id)];
@@ -3516,8 +3517,8 @@ function advancedTalentDetails(talent, rank) {
 }
 function secondSpecializationLabel() {
   return S("Segunda especialización","Second specialization","第二專精","Segunda especialização","二つ目の専門化");
-}function OA(a=""){return`<div class="spec-lock ${a}"><i class="chain c1"></i><i class="chain c2"></i><svg class="padlock" viewBox="0 0 50 60"><defs><linearGradient id="plb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f1f4f9"/><stop offset=".5" stop-color="#c3cad7"/><stop offset="1" stop-color="#8e98aa"/></linearGradient><linearGradient id="pls" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7d889c"/><stop offset=".5" stop-color="#e3e8f0"/><stop offset="1" stop-color="#7d889c"/></linearGradient></defs><g class="shackle"><path d="M14 28V18a11 11 0 0 1 22 0v10" fill="none" stroke="#66718a" stroke-width="7.5" stroke-linecap="round"/><path d="M14 28V18a11 11 0 0 1 22 0v10" fill="none" stroke="url(#pls)" stroke-width="5" stroke-linecap="round"/></g><rect x="5" y="26" width="40" height="30" rx="7" fill="url(#plb)" stroke="#66718a" stroke-width="1.6"/><rect x="9" y="29" width="32" height="5" rx="2.5" fill="#fff" opacity=".55"/><path d="M25 36.5a4.2 4.2 0 0 1 2 7.9V50h-4v-5.6a4.2 4.2 0 0 1 2-7.9z" fill="#56617a"/></svg></div>`}function FA(a,e,t=!1,s=a.job){if(!yc[s])return"";const catalog = new Set(isStandaloneGame()&&!a.pvpWeapon?advancedTalentIdsFor({...a,job:s,dev:false,
-    advancedJob:glastAdvancement({job:s,look:a.look})?.id}):[]);
+}function OA(a=""){return`<div class="spec-lock ${a}"><i class="chain c1"></i><i class="chain c2"></i><svg class="padlock" viewBox="0 0 50 60"><defs><linearGradient id="plb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f1f4f9"/><stop offset=".5" stop-color="#c3cad7"/><stop offset="1" stop-color="#8e98aa"/></linearGradient><linearGradient id="pls" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7d889c"/><stop offset=".5" stop-color="#e3e8f0"/><stop offset="1" stop-color="#7d889c"/></linearGradient></defs><g class="shackle"><path d="M14 28V18a11 11 0 0 1 22 0v10" fill="none" stroke="#66718a" stroke-width="7.5" stroke-linecap="round"/><path d="M14 28V18a11 11 0 0 1 22 0v10" fill="none" stroke="url(#pls)" stroke-width="5" stroke-linecap="round"/></g><rect x="5" y="26" width="40" height="30" rx="7" fill="url(#plb)" stroke="#66718a" stroke-width="1.6"/><rect x="9" y="29" width="32" height="5" rx="2.5" fill="#fff" opacity=".55"/><path d="M25 36.5a4.2 4.2 0 0 1 2 7.9V50h-4v-5.6a4.2 4.2 0 0 1 2-7.9z" fill="#56617a"/></svg></div>`}function FA(a,e,t=!1,s=a.job){if(!yc[s])return"";const catalog = new Set(a.warTalentIds??(isStandaloneGame()&&!a.pvpWeapon?advancedTalentIdsFor({...a,job:s,dev:false,
+    advancedJob:glastAdvancement({job:s,look:a.look})?.id}):[]));
   const n=e5(s).filter(talent=>!talent.advanced||catalog.has(talent.id)), specializationTree=s===a.job&&specializationLimit(a)>0;
   const chosen=specializationTree?chosenSpecializations(a):[];
   const selection=Mv(a);
@@ -4003,7 +4004,55 @@ function awardStandaloneShadowDyeForKill(game,enemy,character=Ht){
   if(!isStandaloneGame()||!game?.localStageLoot||game.stageId!=="louyang"||!game.script?.season||game.script.arena||game.isStory||game.serverDrops||!enemy?.killed||enemy.def?.id!=="dark_snake_lord"||!character||character.id==="dev"||character.dev||sC().includes("Shadow"))return false;
   MI("Shadow");return true;
 }
-function e3(a){const e=towerDyeRewards().find(t=>t.name===a);return e?sC().includes(a)||js().some(t=>t.id!=="dev"&&!t.dev&&Xn(t).best>=e.towerFloor):isStandaloneGame()&&a==="Shadow"&&(sC().includes(a)||standaloneShadowDyeEarned())}function _1(a){const e=towerDyeRewards().find(t=>a>=t.towerFloor&&!sC().includes(t.name));return e&&MI(e.name),e}const u9=()=>!!Uc(),Nt=a=>document.getElementById(a),Pa=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[e]),Zp=a=>new URL(`assets/stages/${isStandaloneGame()&&["endless","endless-tall"].includes(a)?"prt_castle":a}.jpg`,document.baseURI).href,_$={repeat:"Las skills que golpean varias veces en la misma zona dan un pulso más por rango; también suman las andanadas, los orbes y las casillas. No suma objetivos, proyectiles ni cargas.",targets:"Las skills que eligen varios enemigos alcanzan a uno más por rango, y los golpes cuerpo a cuerpo que llegan a otro enemigo, también.",proj:"Las skills que disparan proyectiles o flechas disparan uno más por rango."},h9={damage:"e_dmg",crit:"e_crit",critDmg:"e_critdmg",haste:"p_cd",area:"e_area",hp:"e_hp",guard:"e_armor",speed:"p_speed",regen:"p_regen",proj:"b_double",boss:"p_dmg",dot:"e_dot",double:"b_cast",cast:"e_cast",reach:"p_reach",targets:"b_plenty",pierce:"b_dmg",flee:"e_dodge",lifesteal:"b_lifesteal"},p9=new Set(["taekwon"]);function m9(a,e){if(isStandaloneGame())syncStandaloneTowerDyes();if(!st(a))return;let s="tower",n="",o=null;const i=u9()||isStandaloneGame();let r="";const l=()=>{const j=st(a);if(!o)return j;const N=o.verified;return{...j,...N?{level:N.level,jobLevel:N.jobLevel,mvpsDefeated:[...N.mvps],promotion:N.promotion??void 0}:{},endless:{...o.progress,ups:{...o.progress.ups},skills:[...o.progress.skills]}}},c=()=>{const j=l(),N=yg(j),D=VE(Oc(j).id,N.learned).filter(({id:z})=>{var G;const Y=we[z];return Y.needsShield&&!N.shield?!1:!Y.weapons||Y.weapons.includes(((G=N.weapon)==null?void 0:G.wtype)??"")}),R=[...new Set(N.starts.map(z=>z.skill))].filter(z=>{var Y;return(Y=we[z])==null?void 0:Y.create});for(const z of R)D.some(Y=>Y.id===z)||D.unshift({id:z});const B=GE(Oc(j).rank),U=Xn(j).skills.filter(z=>D.some(Y=>Y.id===z)&&!R.includes(z)).slice(0,Math.max(0,B-R.length));return{pool:D,chosen:U,fixed:R,max:B}},u=()=>{const j=l(),N=Xn(j),D=c(),R=v==null?void 0:v.me[0],B=Y=>`<span class="stg-face tk-face">${Y}</span>`,U=Y=>Y?`<img src="${Y}" alt="">`:"",z=[{id:"tower",face:B(U(re.icons.get("tk_tower")??"")),name:d("Endless Tower"),sub:o!=null&&o.bestScore?d("Mejor: {n}",{n:o.bestScore.toLocaleString()}):d("Pisos sin fin"),pill:o!=null&&o.suspended?d("Guardada"):void 0},...o!=null&&o.floors?[{id:"floors",face:B(U(re.icons.get("tk_tower")??"")),name:d("Por pisos"),sub:d("Sigues en el piso {n}",{n:o.floors.next})}]:[],{id:"skills",face:B(U(re.icons.get("tk_skills")??"")),name:d("Skills"),sub:d("{n} de {max} elegidas",{n:D.chosen.length+D.fixed.length,max:D.max})},{id:"ups",face:B(U(re.icons.get("tk_ups")??"")),name:d("Mejoras"),sub:d("{n} puntos libres",{n:Lp(N)})},{id:"ladder",face:B(U(re.icons.get("tk_ladder")??"")),name:d("Ladder"),sub:R?d("Puesto {n} este mes",{n:R.rank}):d("Clasificación mensual")}];Nt("tk-nav").innerHTML=z.filter(entry=>!isStandaloneGame()||entry.id!=="ladder").map(Y=>`<button class="stg-card tk-nav-card${Y.id===s?" sel":""}" data-tab="${Y.id}">${Y.face}
+function e3(a){const e=towerDyeRewards().find(t=>t.name===a);return e?sC().includes(a)||js().some(t=>t.id!=="dev"&&!t.dev&&Xn(t).best>=e.towerFloor):isStandaloneGame()&&a==="Shadow"&&(sC().includes(a)||standaloneShadowDyeEarned())}function _1(a){const e=towerDyeRewards().find(t=>a>=t.towerFloor&&!sC().includes(t.name));return e&&MI(e.name),e}const u9=()=>!!Uc(),Nt=a=>document.getElementById(a),Pa=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[e]),Zp=a=>new URL(`assets/stages/${isStandaloneGame()&&["endless","endless-tall"].includes(a)?"prt_castle":a}.jpg`,document.baseURI).href,_$={repeat:"Las skills que golpean varias veces en la misma zona dan un pulso más por rango; también suman las andanadas, los orbes y las casillas. No suma objetivos, proyectiles ni cargas.",targets:"Las skills que eligen varios enemigos alcanzan a uno más por rango, y los golpes cuerpo a cuerpo que llegan a otro enemigo, también.",proj:"Las skills que disparan proyectiles o flechas disparan uno más por rango."},h9={damage:"e_dmg",crit:"e_crit",critDmg:"e_critdmg",haste:"p_cd",area:"e_area",hp:"e_hp",guard:"e_armor",speed:"p_speed",regen:"p_regen",proj:"b_double",boss:"p_dmg",dot:"e_dot",double:"b_cast",cast:"e_cast",reach:"p_reach",targets:"b_plenty",pierce:"b_dmg",flee:"e_dodge",lifesteal:"b_lifesteal"},p9=new Set(["taekwon"]);
+// The Tower and guild wars share the fixed slots, selectable tiles and toggle
+// behavior. The caller supplies its own loadout, persistence and entrance text.
+function nativeTowerSkills(character,manual){
+  const loadout=yg(character),job=Oc(character);
+  const available=VE(job.id,loadout.learned).filter(({id})=>{
+    const skill=we[id];
+    return (!skill.needsShield||loadout.shield)&&(!skill.weapons||skill.weapons.includes(loadout.weapon?.wtype??""));
+  }).map(({id})=>id);
+  const starts=loadout.starts.map(entry=>entry.skill).filter(id=>we[id]?.create);
+  return towerSkillSelection(available,starts,manual,GE(job.rank));
+}
+function renderTowerSkills(root,plan,change,{locked=false,title=d("Skills para la torre"),hint}={}){
+  const {pool,chosen,fixed,max,equipped}=plan;
+  const reason=d("La da un talento al empezar la partida: siempre la llevas");
+  const icon=id=>`<img src="${re.icons.get(we[id].icon)??""}" alt="">`;
+  const slots=Array.from({length:max},(_,index)=>{
+    const id=equipped[index];
+    if(!id)return '<span class="tk-slot"></span>';
+    const name=Pa(we[id].name);
+    return fixed.includes(id)
+      ? `<span class="tk-slot on fixed" data-fixed="${id}" title="${name} · ${Pa(reason)}">${icon(id)}</span>`
+      : `<button type="button" class="tk-slot on" data-skill="${id}" title="${name}" ${locked?"disabled":""}>${icon(id)}</button>`;
+  }).join("");
+  const tiles=pool.map(id=>{
+    const skill=we[id],on=equipped.includes(id);
+    const label=`<span class="tk-tile-ico">${icon(id)}</span><b>${Pa(skill.name)}</b>`;
+    if(fixed.includes(id))return `<div class="tk-tile on fixed" data-fixed="${id}" title="${Pa(reason)}">${label}<small>${d("Por talento")}</small><i>🔒</i></div>`;
+    const disabled=locked||(!on&&equipped.length>=max);
+    const desc=Pa(skill.desc(1).replace(/<[^>]+>/g,""));
+    return `<button type="button" class="tk-tile${on?" on":""}" data-skill="${id}" aria-pressed="${on}" ${disabled?"disabled":""} title="${desc}">${label}<small>${d(skill.kind==="passive"?"Pasiva":"Activa")}</small>${on?"<i>✓</i>":""}</button>`;
+  }).join("");
+  root.innerHTML=`<div class="stg-sec"><div class="box-title">${Pa(title)} <span class="tk-count">${equipped.length}/${max}</span></div><div class="tk-slots">${slots}</div></div>
+    <div class="stg-sec tk-grow"><div class="box-title">${d("Disponibles")}</div><div class="tk-tiles">${tiles}</div></div>
+    <div class="info-panel"><span class="muted">${Pa(hint)}</span></div>`;
+  for(const button of root.querySelectorAll("[data-skill]")){
+    button.onclick=()=>{
+      const id=button.dataset.skill;
+      if(locked||fixed.includes(id))return;
+      const next=chosen.filter(key=>key!==id);
+      if(next.length===chosen.length){
+        if(equipped.length>=max)return;
+        next.push(id);
+      }
+      change(next);
+    };
+  }
+}
+function m9(a,e){if(isStandaloneGame())syncStandaloneTowerDyes();if(!st(a))return;let s="tower",n="",o=null;const i=u9()||isStandaloneGame();let r="";const l=()=>{const j=st(a);if(!o)return j;const N=o.verified;return{...j,...N?{level:N.level,jobLevel:N.jobLevel,mvpsDefeated:[...N.mvps],promotion:N.promotion??void 0}:{},endless:{...o.progress,ups:{...o.progress.ups},skills:[...o.progress.skills]}}},c=()=>{const j=l();return nativeTowerSkills(j,Xn(j).skills)},u=()=>{const j=l(),N=Xn(j),D=c(),R=v==null?void 0:v.me[0],B=Y=>`<span class="stg-face tk-face">${Y}</span>`,U=Y=>Y?`<img src="${Y}" alt="">`:"",z=[{id:"tower",face:B(U(re.icons.get("tk_tower")??"")),name:d("Endless Tower"),sub:o!=null&&o.bestScore?d("Mejor: {n}",{n:o.bestScore.toLocaleString()}):d("Pisos sin fin"),pill:o!=null&&o.suspended?d("Guardada"):void 0},...o!=null&&o.floors?[{id:"floors",face:B(U(re.icons.get("tk_tower")??"")),name:d("Por pisos"),sub:d("Sigues en el piso {n}",{n:o.floors.next})}]:[],{id:"skills",face:B(U(re.icons.get("tk_skills")??"")),name:d("Skills"),sub:d("{n} de {max} elegidas",{n:D.chosen.length+D.fixed.length,max:D.max})},{id:"ups",face:B(U(re.icons.get("tk_ups")??"")),name:d("Mejoras"),sub:d("{n} puntos libres",{n:Lp(N)})},{id:"ladder",face:B(U(re.icons.get("tk_ladder")??"")),name:d("Ladder"),sub:R?d("Puesto {n} este mes",{n:R.rank}):d("Clasificación mensual")}];Nt("tk-nav").innerHTML=z.filter(entry=>!isStandaloneGame()||entry.id!=="ladder").map(Y=>`<button class="stg-card tk-nav-card${Y.id===s?" sel":""}" data-tab="${Y.id}">${Y.face}
           <span class="stg-card-info"><b>${Y.name}</b><small>${Y.sub}</small></span>${Y.pill?`<span class="tk-pill">${Y.pill}</span>`:""}</button>`).join(""),Nt("tk-nav").querySelectorAll("[data-tab]").forEach(Y=>Y.onclick=()=>L(Y.dataset.tab))},h=()=>{const j=l(),N=Xn(j),D=Wc(j);if(i&&!o){Nt("tk-detail").innerHTML=`<div class="info-panel">${r||d("Consultando la torre en el servidor…")}</div>`;return}const R=o==null?void 0:o.verified,B=st(a),U=[];i||U.push(d("La Endless Tower necesita una cuenta registrada: el servidor comprueba cada partida para las puntuaciones. Crea una o entra en la tuya desde la portada.")),R&&(R.level<B.level||R.jobLevel<B.jobLevel)&&U.push(d("En la torre cuenta lo que el servidor ha podido comprobar de tus partidas: Base Lv {lv} y Job Lv {job}.",{lv:R.level,job:R.jobLevel}));const z=Pu(j)&&D>0&&(i||!1),Y=(o==null?void 0:o.suspended)??null,G=(ne,oe)=>`<span class="tk-chip"><small>${ne}</small><b>${oe}</b></span>`,O=ne=>{const oe=Math.max(0,Math.floor((Date.now()-ne)/36e5));return oe<1?d("hace un momento"):oe<48?d("hace {n} h",{n:oe}):d("hace {n} días",{n:Math.floor(oe/24)})},A=Pu(j)?D<=0?d("La torre está cerrada para ti. Supera el MVP de {stage} con este personaje para abrir sus 10 primeros pisos.",{stage:Ps[0].name}):"":d("La torre solo abre sus puertas a quien ha ascendido a 2nd job. Supera la historia del Castillo de Prontera con este personaje y vuelve a hablar conmigo."),_=Ps.map((ne,oe)=>{const Ie=oe*ya+1,rt=Ie+ya-1,ht=oe<fA(j);return`<div class="tk-floor${ht?"":" locked"}" style="--art:url('${Zp(ne.id)}')" title="${Pa(ht?ne.name:d("Supera {stage}",{stage:ne.name}))}">
         <b>${Pa(ne.name)}</b><small>${d("Pisos {a}–{b}",{a:Ie,b:rt})}</small><i>${ht?N.best>=rt?"✓":"":"🔒"}</i></div>`}).join("");Nt("tk-detail").innerHTML=`
       <div class="stg-banner tk-banner" style="--art:url('${Zp("endless")}')">
@@ -4018,7 +4067,7 @@ function e3(a){const e=towerDyeRewards().find(t=>t.name===a);return e?sC().inclu
       </div>
       ${Y?`<div class="tk-hint">${d("Empezar una partida nueva cierra la guardada (cuenta lo que ya jugaste en ella).")}</div>`:""}`}
       <div class="stg-sec"><div class="box-title">${d("Pisos de la torre")}</div><div class="tk-floors">${_}</div></div>
-      ${U.map(ne=>`<div class="info-panel"><span class="muted">${ne}</span></div>`).join("")}`;const F=ne=>{T(),e(ne)},V=document.getElementById("tk-new");V&&(V.onclick=()=>{const{pool:ne,chosen:oe,fixed:Ie,max:rt}=c(),ht=oe.length+Ie.length,Me=ne.filter(fe=>!oe.includes(fe.id)&&!Ie.includes(fe.id)).length;if(ht>=rt||!Me)return F();qe(d("Skills sin elegir"),"<p>"+d("Llevas {n} de {max} skills para la torre: dentro no se pueden cambiar ni se consiguen otras.",{n:ht,max:rt})+"</p>",[{label:d("Entrar así"),run:()=>F()},{label:d("Elegir skills"),primary:!0,run:()=>L("skills")}])});const J=document.getElementById("tk-continue");J&&Y&&(J.onclick=()=>F(Y.run))},m=()=>{const j=l(),N=o==null?void 0:o.floors;if(!N){Nt("tk-detail").innerHTML=`<div class="info-panel">${r||d("Consultando la torre en el servidor…")}</div>`;return}const D=Wc(j),R=N.next,B=Math.max(R,Ps.length*ya),U=fe=>fe<R?"done":fe===R&&fe<=D?"now":fe<=D?"open":"locked";let z="";for(let fe=B;fe>=1;fe--){const De=U(fe),he=fe%ya===0,He=De==="done"?"✓":De==="locked"?"🔒":De==="now"?"★":"";z+=`<div class="tkp-slot ${De}${he?" mvp":""}" data-floor="${fe}"><b class="tkp-num">${He?`<em>${He}</em>`:""}${fe}</b></div>`}const Y=Pu(j)&&R<=D;Nt("tk-detail").innerHTML=`
+      ${U.map(ne=>`<div class="info-panel"><span class="muted">${ne}</span></div>`).join("")}`;const F=ne=>{T(),e(ne)},V=document.getElementById("tk-new");V&&(V.onclick=()=>{const plan=c(),ht=plan.equipped.length,rt=plan.max;if(!plan.needsConfirmation)return F();qe(d("Skills sin elegir"),"<p>"+d("Llevas {n} de {max} skills para la torre: dentro no se pueden cambiar ni se consiguen otras.",{n:ht,max:rt})+"</p>",[{label:d("Entrar así"),run:()=>F()},{label:d("Elegir skills"),primary:!0,run:()=>L("skills")}])});const J=document.getElementById("tk-continue");J&&Y&&(J.onclick=()=>F(Y.run))},m=()=>{const j=l(),N=o==null?void 0:o.floors;if(!N){Nt("tk-detail").innerHTML=`<div class="info-panel">${r||d("Consultando la torre en el servidor…")}</div>`;return}const D=Wc(j),R=N.next,B=Math.max(R,Ps.length*ya),U=fe=>fe<R?"done":fe===R&&fe<=D?"now":fe<=D?"open":"locked";let z="";for(let fe=B;fe>=1;fe--){const De=U(fe),he=fe%ya===0,He=De==="done"?"✓":De==="locked"?"🔒":De==="now"?"★":"";z+=`<div class="tkp-slot ${De}${he?" mvp":""}" data-floor="${fe}"><b class="tkp-num">${He?`<em>${He}</em>`:""}${fe}</b></div>`}const Y=Pu(j)&&R<=D;Nt("tk-detail").innerHTML=`
       <div class="tkp" id="tkp">
         <div class="tkp-bg" id="tkp-bg" style="--art:url('${Zp("endless-tall")}')"></div>
         <div class="tkp-scroll" id="tkp-scroll"><div class="tkp-pad"></div>${z}<div class="tkp-pad"></div></div>
@@ -4029,12 +4078,11 @@ function e3(a){const e=towerDyeRewards().find(t=>t.name===a);return e?sC().inclu
         </div>
         <div class="tkp-bar"><button class="tk-go primary" id="tk-floor"${Y?"":" disabled"}><b>${d("Jugar el piso {n}",{n:R})}</b><small>${Y?R>1?d("Con tu Deity y {n} cartas",{n:N.cards}):d("Eliges Deity y carta al entrar"):d("Has superado todos los pisos abiertos. Supera más stages para abrir los siguientes.")}</small></button></div>
       </div>`;const G=Nt("tkp"),O=Nt("tkp-scroll"),A=Nt("tkp-bg"),_=Nt("tkp-card"),F=O.querySelector(".tkp-slot").offsetHeight,V=1376/768;let J=-1;const ne=fe=>{const De=ju(fe),he=U(fe),He=De.bosses.map(ii=>{var us;return Pa(d(((us=Xe[ii.id])==null?void 0:us.name)??ii.id))}),zt=De.mvp?d("MVP: {name}",{name:He[0]??""}):He.length?d("Jefes: {names}",{names:He.join(", ")}):d("Sin jefes"),la=he==="now"?d("Tu piso: aquí empiezas"):he==="done"?d("Superado"):he==="open"?d("Se abre al superar el piso {n}",{n:fe-1}):d("Supera {stage} para abrirlo",{stage:Ps[Math.min(Ps.length-1,De.block)].name});_.className=`tkp-card ${he}`,_.innerHTML=`<div class="tkp-card-art" style="--art:url('${Zp(De.stage.id)}')"><small>${Pa(De.stage.name)} · ${De.local}/${ya}</small><b>${d("Piso {n}",{n:fe})}</b></div>
-        <div class="tkp-card-body"><span>${zt}</span><span>${d("Da {p} puntos de la torre",{p:mA(fe)})}</span><em>${la}</em></div>`};let oe=0;const Ie=()=>{var zt,la;oe=0;const fe=O.scrollTop,De=Math.max(1,O.scrollHeight-O.clientHeight),he=G.clientWidth*V;A.style.transform=`translate3d(0, ${-(Math.max(0,he-G.clientHeight)*fe)/De}px, 0)`;const He=Math.max(1,Math.min(B,B-Math.round(fe/F)));He!==J&&((zt=O.querySelector(".tkp-slot.focus"))==null||zt.classList.remove("focus"),(la=O.querySelector(`[data-floor="${He}"]`))==null||la.classList.add("focus"),J=He,ne(He))};O.addEventListener("scroll",()=>oe||(oe=requestAnimationFrame(Ie)),{passive:!0}),O.onclick=fe=>{const De=fe.target.closest("[data-floor]");De&&O.scrollTo({top:(B-Number(De.dataset.floor))*F,behavior:"smooth"})},O.scrollTop=(B-Math.min(R,B))*F,Ie();const rt=fe=>{T(),e(void 0,{rechoose:fe})};Nt("tk-floor").onclick=()=>rt(!1);const ht=document.getElementById("tk-floor-pick");ht&&(ht.onclick=()=>rt(!0)),Nt("tk-floor-help").onclick=()=>qe(d("Por pisos"),"<p>"+d("Sube con calma: empiezas en el piso en el que te quedaste, con tu Deity y tus cartas, y sigues piso a piso. Si caes o sales, la próxima vez vuelves a ese piso. Sin puntuación ni ladder; cada piso superado da sus puntos de la torre y cuenta para tu mejor piso (velocidad x2/x4, tintes y cosméticos).")+"</p>",[{label:d("Vale"),primary:!0}]);const Me=document.getElementById("tk-floor-reset");Me&&(Me.onclick=()=>qe(d("Empezar de nuevo"),"<p>"+d("Vuelves al piso 1 del modo por pisos, sin Deity ni cartas. Tu mejor piso, tus puntos y lo desbloqueado se quedan.")+"</p>",[{label:d("Cancelar")},{label:d("Empezar de nuevo"),primary:!0,run:async()=>{try{const fe=await cB(a);o&&(o.floors=fe.floors)}catch{n=d("No se ha podido conectar con el servidor.")}C()}}]))},f=()=>{const{pool:j,chosen:N,fixed:D,max:R}=c(),B=[...D,...N],U=d("La da un talento al empezar la partida: siempre la llevas"),z=Array.from({length:R},(G,O)=>{const A=B[O];return A?D.includes(A)?`<span class="tk-slot on fixed" title="${Pa(we[A].name)} · ${Pa(U)}"><img src="${re.icons.get(we[A].icon)??""}" alt=""></span>`:`<button class="tk-slot on" data-skill="${A}" title="${Pa(we[A].name)}"><img src="${re.icons.get(we[A].icon)??""}" alt=""></button>`:'<span class="tk-slot"></span>'}).join(""),Y=j.map(({id:G})=>{const O=we[G],A=D.includes(G),_=A||N.includes(G),F=!_&&B.length>=R,V=O.desc(1).replace(/<[^>]+>/g,"");return A?`<div class="tk-tile on fixed" title="${Pa(U)}">
-        <span class="tk-tile-ico"><img src="${re.icons.get(O.icon)??""}" alt=""></span><b>${Pa(O.name)}</b><small>${d("Por talento")}</small><i>🔒</i></div>`:`<button class="tk-tile${_?" on":""}" data-skill="${G}"${F?" disabled":""} title="${Pa(V)}">
-        <span class="tk-tile-ico"><img src="${re.icons.get(O.icon)??""}" alt=""></span><b>${Pa(O.name)}</b><small>${d(O.kind==="passive"?"Pasiva":"Activa")}</small>${_?"<i>✓</i>":""}</button>`}).join("");Nt("tk-detail").innerHTML=`
-      <div class="stg-sec"><div class="box-title">${d("Skills para la torre")} <span class="tk-count">${B.length}/${R}</span></div><div class="tk-slots">${z}</div></div>
-      <div class="stg-sec tk-grow"><div class="box-title">${d("Disponibles")}</div><div class="tk-tiles">${Y}</div></div>
-      <div class="info-panel"><span class="muted">${d("Empiezas con estas skills a rango 1. En la torre no hay EXP, cofres ni botín: antes de cada piso eliges una carta que mejora una de ellas. El resto de tu fuerza sale de tu equipo, de tu Deity y de las mejoras de la torre.")}</span></div>`,Nt("tk-detail").querySelectorAll("[data-skill]").forEach(G=>{G.onclick=async()=>{const O=G.dataset.skill;if(D.includes(O))return;let A=N.filter(_=>j.some(F=>F.id===_));if(A.includes(O)?A=A.filter(_=>_!==O):A.length+D.length<R&&A.push(O),i)try{o.progress=(await dB(a,A)).progress}catch{return}else qu(a,_=>_.skills=A);H.ui("ef_blessing",.25),C()}})},g=()=>{var Y;const j=Xn(l()),N=Lp(j),D=((Y=Nt("tk-detail").querySelector(".tk-up-tiles"))==null?void 0:Y.scrollTop)??0,R=G=>{const O=j.ups[G.id]??0,A=iS(G,O),_=yv(G.id),F=_<rA,V=O>=_,J=V?`<span class="tk-maxed">${d("Completa")}</span>`:`<button class="tk-buy${N>=A?" primary":""}" data-up="${G.id}"${N>=A?"":" disabled"}>${d("Mejorar")} <b>${A}</b></button>`;return`<div class="tk-tile tk-up${V?" maxed":O?" on":""}"${_$[G.id]?` data-info="${G.id}"`:""}>
+        <div class="tkp-card-body"><span>${zt}</span><span>${d("Da {p} puntos de la torre",{p:mA(fe)})}</span><em>${la}</em></div>`};let oe=0;const Ie=()=>{var zt,la;oe=0;const fe=O.scrollTop,De=Math.max(1,O.scrollHeight-O.clientHeight),he=G.clientWidth*V;A.style.transform=`translate3d(0, ${-(Math.max(0,he-G.clientHeight)*fe)/De}px, 0)`;const He=Math.max(1,Math.min(B,B-Math.round(fe/F)));He!==J&&((zt=O.querySelector(".tkp-slot.focus"))==null||zt.classList.remove("focus"),(la=O.querySelector(`[data-floor="${He}"]`))==null||la.classList.add("focus"),J=He,ne(He))};O.addEventListener("scroll",()=>oe||(oe=requestAnimationFrame(Ie)),{passive:!0}),O.onclick=fe=>{const De=fe.target.closest("[data-floor]");De&&O.scrollTo({top:(B-Number(De.dataset.floor))*F,behavior:"smooth"})},O.scrollTop=(B-Math.min(R,B))*F,Ie();const rt=fe=>{T(),e(void 0,{rechoose:fe})};Nt("tk-floor").onclick=()=>rt(!1);const ht=document.getElementById("tk-floor-pick");ht&&(ht.onclick=()=>rt(!0)),Nt("tk-floor-help").onclick=()=>qe(d("Por pisos"),"<p>"+d("Sube con calma: empiezas en el piso en el que te quedaste, con tu Deity y tus cartas, y sigues piso a piso. Si caes o sales, la próxima vez vuelves a ese piso. Sin puntuación ni ladder; cada piso superado da sus puntos de la torre y cuenta para tu mejor piso (velocidad x2/x4, tintes y cosméticos).")+"</p>",[{label:d("Vale"),primary:!0}]);const Me=document.getElementById("tk-floor-reset");Me&&(Me.onclick=()=>qe(d("Empezar de nuevo"),"<p>"+d("Vuelves al piso 1 del modo por pisos, sin Deity ni cartas. Tu mejor piso, tus puntos y lo desbloqueado se quedan.")+"</p>",[{label:d("Cancelar")},{label:d("Empezar de nuevo"),primary:!0,run:async()=>{try{const fe=await cB(a);o&&(o.floors=fe.floors)}catch{n=d("No se ha podido conectar con el servidor.")}C()}}]))},f=()=>renderTowerSkills(Nt("tk-detail"),c(),async skills=>{
+    if(i)try{o.progress=(await dB(a,skills)).progress}catch{return}
+    else qu(a,progress=>progress.skills=skills);
+    H.ui("ef_blessing",.25);C();
+  },{hint:d("Empiezas con estas skills a rango 1. En la torre no hay EXP, cofres ni botín: antes de cada piso eliges una carta que mejora una de ellas. El resto de tu fuerza sale de tu equipo, de tu Deity y de las mejoras de la torre.")}),g=()=>{var Y;const j=Xn(l()),N=Lp(j),D=((Y=Nt("tk-detail").querySelector(".tk-up-tiles"))==null?void 0:Y.scrollTop)??0,R=G=>{const O=j.ups[G.id]??0,A=iS(G,O),_=yv(G.id),F=_<rA,V=O>=_,J=V?`<span class="tk-maxed">${d("Completa")}</span>`:`<button class="tk-buy${N>=A?" primary":""}" data-up="${G.id}"${N>=A?"":" disabled"}>${d("Mejorar")} <b>${A}</b></button>`;return`<div class="tk-tile tk-up${V?" maxed":O?" on":""}"${_$[G.id]?` data-info="${G.id}"`:""}>
         <span class="tk-tile-ico"><img src="assets/runitems/${h9[G.id]??"e_dmg"}.png" alt=""></span>
         <b>${d(G.name)}</b>
         <span class="tk-rank-badge">${F?d("Rango {r}/{max}",{r:O,max:_}):d("Rango {r}",{r:O})}</span>
@@ -8685,18 +8733,23 @@ function expeditionProgressionEvents() {
 }
 
 function warCharacter({name,look},build) {
-  return pvpCharacter({id:"dev",name,slot:0,look},{
+  const hero=pvpCharacter({id:"dev",name,slot:0,look},{
     job:look.promotion??look.job,stats:{str:30,vit:30,agi:30,int:30,dex:30,luk:30},
     talents:build.talents,spec:build.spec,weapon:build.weaponId,shield:build.gear.shield!==undefined,
   });
+  // Grant the route's skill nodes without applying personal advancement
+  // multipliers, extra specialization slots or saved equipment.
+  hero.warTalentIds=advancedTalentIdsFor({...hero,advancedJob:glastAdvancement(hero)?.id});
+  return hero;
 }
 
 // Use the ordinary expedition runtime, stage, world renderer, local input
 // and HUD. Only the loadout, network rules and lifecycle differ for a siege.
-function launchGuildWar({session,build,create,quit,active}) {
+function launchGuildWar({session,build,create,quit,active,takeParty}) {
   const origin=friendScene(), characterId=origin.read()?.id;
   if(!characterId||W||standalonePartyLaunch||X0)throw Error("Scene busy");
   const back=ce?.guildWarBack;
+  const party=origin.place==="town"?takeParty?.():null;
   const {name,look:appearance}=session.profile;
   const {job,equip,peco,...look}=appearance;
   const hero=warCharacter({name,look:{job,...look}},build);
@@ -8715,12 +8768,16 @@ function launchGuildWar({session,build,create,quit,active}) {
     const sheets=eW(script);
     for(const id of ["fx_angelwing","fx_angelfeather","fx_angel",...build.pool])sheets.add(id);
     void collisionLoader.preload();
-    const [parts]=await Promise.all([
-      Ta(peco ? job+"_peco" : job,look,equip),re.loadMap(stage.map),requireSheets(re,[...sheets]),re.loadBattle(),
+    const [parts,emperium]=await Promise.all([
+      Ta(peco ? job+"_peco" : job,look,equip),
+      re.loadSceneryModels(new URL("../assets/props/emperium/",import.meta.url)),
+      re.loadMap(stage.map),requireSheets(re,[...sheets]),re.loadBattle(),
     ]);
     if(closed||!active())return;
     const base=yg(hero);
-    const loadout={...base,pet:null,petLook:null,starts:[],learned:build.skills,missingWeapon:null,
+    const loadout={...base,pet:null,petLook:null,learned:build.equipped,missingWeapon:null,
+      starts:build.fixed.map(id=>base.starts.find(entry=>entry.skill===id)),
+      advancedCatalog:base.advancedSkills,
       applyStats(stats){
         base.applyStats(stats);
         for(const id of build.cards)for(const bonus of Zt[id].bonuses)bonus.apply(stats,1);
@@ -8736,20 +8793,32 @@ function launchGuildWar({session,build,create,quit,active}) {
     game.jobLabel=Ju(hero);
     game.setDifficulty({...An,pace:1});
     game.grantSkills(build.skills);
-    if(!build.skills.every(id=>game.slots.includes(id)))throw Error("Invalid guild war skill set");
+    if(game.slots.length!==build.equipped.length||!build.equipped.every((id,i)=>game.slots[i]===id))
+      throw Error("Invalid guild war skill set");
+    // Entering short-handed does not grant new skills from level-up cards.
+    game.freshChoices=()=>[];
     game.state="partywait";
     document.body.classList.add("in-standalone-party-battle");
     yt=new J6(game,name,parts);
     const war=create(game,{
-      rewardMonster(g,enemy){
+      rollChest(g,seed,index,options){
+        const active=Sk();
+        try{
+          hm(lq());
+          sw((seed+Math.imul(index,0x9e3779b9))>>>0);
+          return g.runItems.roll([],options);
+        }finally{hm(active);}
+      },
+      rewardMonster(g,enemy,dropChest){
         // No character XP, permanent equipment, achievements or account rolls.
         if(!(g.timeStopUntil>g.time))for(const effect of ns.kill)effect(g,enemy);
         g.deathEffects(enemy,false);
         const first=g.pickups.length;
         g.dropMonsterPickups(enemy);
+        dropChest();
         if(enemy.elite)g.spreadAroundChest(first);
       },
-      three:{Geometry:_i,Attribute:fn,Material:ls,Mesh:Va,DoubleSide:vn},
+      emperium,
       face:player=>Ev(player.facingX,player.facingY)&7,
       cast(g,w){
         const id=nc(w.id)&&g.weaponBasic?g.weaponBasic:g.coldClone(w.id)?"coldbolt":w.id;
@@ -8778,8 +8847,11 @@ function launchGuildWar({session,build,create,quit,active}) {
     closed=true;
     if(instance===W&&instance)cl();
     ve("loading");ve("pause");ve("hud");
-    if(!st(characterId)||origin.place==="select")jc();
-    else if(origin.place==="town")await enterStandaloneSouthGate(characterId,back??(()=>jc(true)));
+    if(!st(characterId)||origin.place==="select"){party?.close();jc();}
+    else if(origin.place==="town"){
+      if(party&&!party.closed)standalonePartyResume={characterId,client:party};
+      await enterStandaloneSouthGate(characterId,back??(()=>jc(true)));
+    }
     else await os(characterId);
   }
   return {loading:enter(),exit};
@@ -8823,9 +8895,13 @@ async function LV(){var c;const offline=isStandaloneGame();if(offline)installPar
             return {...look,job:job==="novice"?"swordsman":job,
               equip:{headTop,headMid,headLow,cart,falcon,weapon,shield}};
           },
-          trees:standalonePvpBuilds.adapter,preview:warCharacter,createTalentPanel,
+          trees:standalonePvpBuilds.adapter,preview:warCharacter,createTalentPanel,renderTowerSkills,
+          importTalents(hero,original,spec){
+            const fresh={...hero,spec,talents:{}};
+            return PE(Object.entries(original),fresh.job,fresh.jobLevel,Mv(fresh));
+          },
           jobName:(job,gender)=>La(_e(job),gender),
-          skill:id=>({name:we[id].name,icon:re.icons.get(we[id].icon)}),
+          skill:id=>({name:(isAdvancedSkill(id)?"進階・":"")+we[id].name,icon:re.icons.get(we[id].icon)}),
           card:id=>({name:jt(id),icon:menuCard(id),effects:Zt[id].bonuses.map(b=>b.text(1)).join("、").replace(/<[^>]*>/g,"")}),
           launch:launchGuildWar,
         },
@@ -9480,11 +9556,8 @@ function localTowerUpgrade(id,key){
 }
 function localTowerSkills(id,skills){
   return localTowerProgress(id,(progress,character)=>{
-    const loadout=yg(character),pool=VE(Oc(character).id,loadout.learned).filter(({id:key})=>{
-      const skill=we[key];return (!skill.needsShield||loadout.shield)&&(!skill.weapons||skill.weapons.includes(loadout.weapon?.wtype??""));
-    }).map(({id:key})=>key);
-    const fixed=[...new Set(loadout.starts.map(entry=>entry.skill))].filter(key=>we[key]?.create);
-    if(!Array.isArray(skills)||new Set(skills).size!==skills.length||skills.length>Math.max(0,GE(Oc(character).rank)-fixed.length)||skills.some(key=>typeof key!=="string"||fixed.includes(key)||!pool.includes(key)))throw new StandaloneTowerError("invalid");
+    if(!Array.isArray(skills)||nativeTowerSkills(character,skills).chosen.length!==skills.length)
+      throw new StandaloneTowerError("invalid");
     progress.skills=[...skills];
   });
 }

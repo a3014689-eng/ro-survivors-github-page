@@ -12,9 +12,13 @@ const warEpoch=Date.now();
 const war = process.argv.includes("--war") ? {
   arena:createGuildWar({
     owner:{id:"prior",name:"守城旅團",emblem:10},
-    now:()=>600000+Date.now()-warEpoch+warOffset,random:()=>((warSeed=warSeed*16807%2147483647)/2147483647),
+    now:()=>600000+Date.now()-warEpoch+warOffset,random:()=>war.potionFixture?0:((warSeed=warSeed*16807%2147483647)/2147483647),
   }),
-  redeem:token=>guildDB.redeem(token),
+  redeem(token){
+    const user=guildDB.redeem(token);
+    // Keep distinct redeemed seats but group the two clients for the healing round.
+    return user&&war.potionFixture?{...user,guild:"potion-fixture",name:"同會測試",emblem:1}:user;
+  },
   advance(ms){warOffset+=ms;},
   nextHour(){warOffset+=3600000;}
 } : null;

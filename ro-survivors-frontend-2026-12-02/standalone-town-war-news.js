@@ -15,7 +15,18 @@ export function warNoticeText(notice) {
   const name = (openingOwner ? "👑 " : "") + guild;
   const detail = "攻佔 " + captures + " 次 · 擊殺 " + kills + " 人";
   if (kind === "capture" && captures > 0) return { title: name + " 攻佔華麗金屬", detail };
-  if (kind === "result") return { title: name + " 佔領普隆德拉", detail };
+  if (kind === "result") {
+    const {holdBonus,score,defender}=notice;
+    let summary=detail;
+    if (count(holdBonus) && score===captures+holdBonus) {
+      if (holdBonus) summary+=" · 守城 +"+holdBonus;
+      summary+=" · 結算 "+score+" 分";
+      if (!holdBonus && typeof defender?.name==="string" && defender.name.length<=64 && count(defender.holdBonus)) {
+        summary+=" · "+defender.name+" 守城 +"+defender.holdBonus;
+      }
+    }
+    return { title: name + " 佔領普隆德拉", detail:summary };
+  }
   return null;
 }
 

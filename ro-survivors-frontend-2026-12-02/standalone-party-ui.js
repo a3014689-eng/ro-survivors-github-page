@@ -130,6 +130,7 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
   }
   // Notifies the south-gate party window; battle uses its own teammate frame.
   const readyBlocked=()=>{
+    if(room?.warWaiting)return true;
     if(challengeLocked||proposal||!client||!room||room.phase!=="lobby"||connection!=="online"||busy||starting||destroyed)return true;
     try{return !!canStart(queueTrip(),queueMode(),queueRules());}catch{return true;}
   };
@@ -390,6 +391,18 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
     get room(){return room;},
     say:text=>!destroyed&&!starting&&room?.phase==="lobby"&&client?.online&&client.say(text),
     get working(){return busy||starting||destroyed;},
+    warParty(){
+      if(challengeLocked||proposal||busy||starting||destroyed)return null;
+      return client?.warParty();
+    },
+    takeWarParty(){
+      if(!client||!room||destroyed||starting)return null;
+      // The siege has its own transport. Keep the lobby alive for the return
+      // to town without letting a regular expedition start in the background.
+      starting=true;
+      client.rebind();
+      return client;
+    },
     get canReceiveInvite(){return !challengeLocked&&!busy&&!starting&&!destroyed&&!room&&!interactionBlocked(true);},
     get busy(){return challengeLocked||busy||starting||destroyed||!!room?.quickQueue||interactionBlocked();},
     challengeState:()=>({room,me:client?.me??null,blocked:busy||starting||destroyed||!!proposal||!!room?.quickQueue||!!client&&connection!=="online"||!challengeLocked&&interactionBlocked()}),

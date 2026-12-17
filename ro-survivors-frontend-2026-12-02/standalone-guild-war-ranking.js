@@ -14,6 +14,13 @@ export function warRanking(rows, emblem) {
   const table = document.createElement("table");
   table.className = "war-ranking";
   table.innerHTML = '<thead><tr><th scope="col">公會</th><th scope="col">攻佔次數</th><th scope="col">擊殺</th></tr></thead>';
+  const settled = rows.some(row => row.holdBonus != null);
+  if (settled) {
+    const column = document.createElement("th");
+    column.scope = "col";
+    column.textContent = "結算分數";
+    table.tHead.rows[0].append(column);
+  }
   const body = table.createTBody();
   for (const row of rows) {
     const { captures, openingOwner } = warStanding(row);
@@ -31,6 +38,16 @@ export function warRanking(rows, emblem) {
     guild.append(emblem(row.emblem), " " + row.name);
     tr.insertCell().textContent = captures;
     tr.insertCell().textContent = row.kills;
+    if (settled) {
+      const points = tr.insertCell();
+      points.className = "war-points";
+      points.textContent = row.score;
+      if (row.holdBonus) {
+        const badge = document.createElement("small");
+        badge.textContent = "守城 +" + row.holdBonus;
+        points.append(badge);
+      }
+    }
   }
   return table;
 }
