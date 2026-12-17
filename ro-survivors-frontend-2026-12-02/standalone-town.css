@@ -1,7 +1,8 @@
 /* South-gate mode inherits the existing game's RO windows and buttons. */
 .sp-start-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
 .sp-start-actions .sp-submit { min-width: 0; margin: 0; white-space: normal; line-height: 1.35; }
-@media (min-width: 721px) and (max-width: 1100px) and (min-height: 501px) {
+/* The row with the Guild button needs room on either side of the plaza sign. */
+@media (min-width: 721px) and (max-width: 1440px) and (min-height: 501px) {
   .in-lobby:not(.in-south-gate-town) #lobby-place { top: 64px; }
 }
 .in-south-gate-town #lobby-place,
@@ -122,11 +123,31 @@
 @media (max-width: 600px) {
   #south-gate-town .town-quick-actions:has(#town-quick-pvp):has(#town-quick:not([hidden])) ~ .town-minimap { top: max(108px, calc(env(safe-area-inset-top) + 100px)); }
 }
+/* Keep the castle crests clear of the map on portrait phones. */
+@media (max-width: 480px) and (orientation: portrait) {
+  #south-gate-town[data-castle-banners] .town-minimap {
+    width: min(var(--town-map-width), clamp(78px, 50vw - 108px, 124px));
+  }
+  #south-gate-town[data-castle-banners] #town-count {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 5px;
+  }
+  #south-gate-town[data-castle-banners] #town-count .town-divider { display: none; }
+}
 /* Keep the native chat controls; only adjust town-specific mobile placement. */
 .in-south-gate-town #lobby-chat { zoom: 1; }
 .in-south-gate-town #chat-log { color: #263b56; }
 .in-south-gate-town .chat-tab.on.whisper,
 .in-south-gate-town .chat-ch.whisper { background: linear-gradient(#914580, #6e2c66); }
+.in-south-gate-town .chat-tab.on.guild,
+.in-south-gate-town .chat-ch.guild { background: linear-gradient(#238061, #105c47); }
+.in-south-gate-town .chat-line.guild { color: #106047; }
+.in-south-gate-town .chat-tab.on.party,
+.in-south-gate-town .chat-ch.party { background: linear-gradient(#bd6216, #914306); }
+.in-south-gate-town .chat-line.party { color: #a34b06; }
+.in-south-gate-town .chat-line:is(.guild, .party).self b { color: inherit; }
 .in-south-gate-town #chat-input::placeholder { color: #586b84; }
 .in-south-gate-town #chat-input:focus-visible { outline: 2px solid #385da5; outline-offset: 2px; }
 .in-south-gate-town .town-player-name { pointer-events: auto; cursor: pointer; }

@@ -17,3 +17,5 @@ server/.secrets/
 !ro-survivors-frontend-2026-12-02/standalone-town-pvp-protocol.js
 !ro-survivors-frontend-2026-12-02/standalone-town-quick-party.js
 !ro-survivors-frontend-2026-12-02/standalone-falcon.js
+!ro-survivors-frontend-2026-12-02/standalone-guild-war-*.js
+!ro-survivors-frontend-2026-12-02/assets/maps/prt_throne/walk.bin

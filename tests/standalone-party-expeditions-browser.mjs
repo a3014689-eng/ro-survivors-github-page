@@ -99,6 +99,7 @@ async function player(name) {
 }
 async function card(page,id){
   const index=await page.evaluate(id=>window.expedition.index(id),id);
+  await page.locator("#stg-pages button").nth(1).click();
   return page.locator(`#stg-list .stg-card[data-i="${index}"]`);
 }
 async function townReady(page){
@@ -195,8 +196,8 @@ async function expedition(players,stage,map,mvp){
     await p.locator("#gameover:not(.hidden)").waitFor();
     assert.equal(await p.locator("#picker").isVisible(),false,"a pending choice cannot cover the results");
     assert.ok(await p.evaluate(id=>window.expedition.saved().mvpsDefeated.includes(id),mvp));
-    // The last expedition shows the end-of-adventure dialog over the results.
-    if(stage==="geffen_dungeon")await p.locator("#npc-dialog:not(.hidden) #npc-options button.primary").click();
+    // Clock Tower and Biolab follow Geffen. Neither tested stage ends the adventure.
+    assert.equal(await p.locator("#npc-dialog").isVisible(),false,"results are ready to dismiss");
     await p.locator("#btn-restart").click();
     await townReady(p);
   }

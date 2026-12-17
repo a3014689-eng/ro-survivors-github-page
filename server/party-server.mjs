@@ -1,3 +1,4 @@
+import {guildWarFromEnv,mountGuildWar} from "./guild-war-socket.mjs";
 import {createDuelMatch} from "./duel-match.mjs";
 import {DUEL_CAPABILITY,isDuel} from "../ro-survivors-frontend-2026-12-02/standalone-duel-protocol.js";
 import http from "node:http";
@@ -44,7 +45,7 @@ export const anonymousWorldBossIdentity = ask => ask.kind==="anon" ? `anon:${ask
 export const WORLD_BOSS_STREAM_LIMIT = 5000, WORLD_BOSS_STREAM_PER_IP = 12;
 const streamState = view => view && JSON.stringify({now:view.now,active:view.active,next:view.next,event:view.event&&(({top,feed,...event})=>event)(view.event)});
 
-export function createPartyServer({worldBoss=null,worldBossIdentity=anonymousWorldBossIdentity,trustedProxies=[],origins=[],allowLocal=true,maxRooms=32,reconnectMs=30000,runReconnectMs=180000,roomLifetimeMs=6*60*60*1000,now=Date.now,rateNow=now,log=()=>{}}={}) {
+export function createPartyServer({guildWar=null,worldBoss=null,worldBossIdentity=anonymousWorldBossIdentity,trustedProxies=[],origins=[],allowLocal=true,maxRooms=32,reconnectMs=30000,runReconnectMs=180000,roomLifetimeMs=6*60*60*1000,now=Date.now,rateNow=now,log=()=>{}}={}) {
   if(!Number.isInteger(maxRooms)||maxRooms<1||maxRooms>1024)throw new RangeError("MAX_ROOMS must be an integer between 1 and 1024");
   if(!allowLocal&&!origins.length)throw new Error("ALLOWED_ORIGINS is required in production");
   const rooms = new Map(), limits = new Map(), redirects = new Map(), cancelledQuick = new Map(), listed = partyOriginMatcher(origins);
@@ -194,6 +195,7 @@ export function createPartyServer({worldBoss=null,worldBossIdentity=anonymousWor
     for await(const chunk of request){size+=chunk.length;if(size>16384)fail("bad_request");chunks.push(chunk);}
     try{return JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{fail("bad_request");}
   }
+  const war=guildWar && mountGuildWar(guildWar,{allowedOrigin,limited,clientAddress,rateNow});
   const server=http.createServer(async(request,response)=>{
     const origin=request.headers.origin;
     if(origin && !allowedOrigin(origin)){response.writeHead(403);response.end();return;}
@@ -203,6 +205,11 @@ export function createPartyServer({worldBoss=null,worldBossIdentity=anonymousWor
     if(request.method==="OPTIONS"){response.writeHead(204);response.end();return;}
     const json=(status,value)=>{response.writeHead(status,{"content-type":"application/json; charset=utf-8"});response.end(JSON.stringify(value));};
     const path=new URL(request.url,"http://localhost").pathname;
+    if(request.method==="GET" && path==="/guild-war"){
+      if(!war)return json(404,{error:"disabled"});
+      if(limited("war:status:"+clientAddress(request),1,120,60000))return json(429,{error:"rate"});
+      return json(200,war.status());
+    }
     if(request.method==="GET" && path==="/town/stream"){
       if(townStreams.size>=5000){json(503,{error:"capacity"});return;}
       response.writeHead(200,{"Content-Type":"text/event-stream","X-Accel-Buffering":"no"});
@@ -219,7 +226,7 @@ export function createPartyServer({worldBoss=null,worldBossIdentity=anonymousWor
         createdAt:new Date(room.createdAt).toISOString(),
         ageSeconds:Math.max(0,Math.floor((at-room.createdAt)/1000)),
       }));
-      json(200,{ok:true,v:PARTY_VERSION,worldBoss:!!worldBoss,limit:PARTY_LIMIT,modes:["coop","pvp"],quickPvp:true,pvpLimit:PVP_LIMIT,pvpTeamSizes:PVP_TEAM_SIZES,pvpRules:PVP_RULES,pvpRulesVersion:PVP_RULES_VERSION,pvpStage:PVP_TRIP.stage,rooms:roomDetails.length,roomDetails});return;
+      json(200,{ok:true,v:PARTY_VERSION,...war?{guildWar:true}:{},worldBoss:!!worldBoss,limit:PARTY_LIMIT,modes:["coop","pvp"],quickPvp:true,pvpLimit:PVP_LIMIT,pvpTeamSizes:PVP_TEAM_SIZES,pvpRules:PVP_RULES,pvpRulesVersion:PVP_RULES_VERSION,pvpStage:PVP_TRIP.stage,rooms:roomDetails.length,roomDetails});return;
     }
     // World boss: GET is the public status; POST asks for one's own standing
     // and may carry a report of hunt points (server/world-boss.mjs).
@@ -310,6 +317,7 @@ export function createPartyServer({worldBoss=null,worldBossIdentity=anonymousWor
   });
   const sockets=new WebSocketServer({noServer:true,maxPayload:PARTY_MAX_PACKET,perMessageDeflate:false});
   server.on("upgrade",(request,socket,head)=>{
+    if(war&&new URL(request.url,"http://localhost").pathname==="/guild-war/socket")return war.upgrade(request,socket,head);
     if(new URL(request.url,"http://localhost").pathname!=="/socket" || !allowedOrigin(request.headers.origin) || sockets.clients.size>=maxRooms*PVP_LIMIT*2){
       socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");socket.destroy();return;
     }
@@ -519,6 +527,7 @@ export function createPartyServer({worldBoss=null,worldBossIdentity=anonymousWor
     async close(){
       clearInterval(sweep);
       clearInterval(pvpTick);
+      war?.close();
       clearInterval(worldBossSave);
       clearInterval(worldBossStream);
       unsubscribeWorldBoss?.();
@@ -542,7 +551,7 @@ if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url))
     firstPool:env.WORLD_BOSS_FIRST_POOL?Number(env.WORLD_BOSS_FIRST_POOL):undefined,
     file:env.WORLD_BOSS_FILE||null,log:message=>console.log(message)});
   const trustedProxies=(env.PARTY_TRUSTED_PROXIES??"").split(",").map(ip=>ip.trim()).filter(Boolean);
-  const app=createPartyServer({worldBoss,trustedProxies,origins:(process.env.ALLOWED_ORIGINS??"").split(",").map(origin=>origin.trim()).filter(Boolean),allowLocal:process.env.NODE_ENV!=="production",maxRooms:Number(process.env.MAX_ROOMS??32),log:message=>console.log(message)});
+  const app=createPartyServer({guildWar:guildWarFromEnv(env),worldBoss,trustedProxies,origins:(process.env.ALLOWED_ORIGINS??"").split(",").map(origin=>origin.trim()).filter(Boolean),allowLocal:process.env.NODE_ENV!=="production",maxRooms:Number(process.env.MAX_ROOMS??32),log:message=>console.log(message)});
   const address=await app.listen(Number(process.env.PORT??8787),process.env.HOST??"127.0.0.1");console.log(`Party room service listening at ${address}`);
   for(const signal of ["SIGTERM","SIGINT"])process.once(signal,()=>app.close().then(()=>process.exit(0)));
 }

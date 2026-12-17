@@ -64,7 +64,7 @@
 
 在已有帳號、好友、存檔保護、接管、防護與南門好友功能的資料庫，於 `town-friends.sql` 後執行一次 [guilds.sql](../server/guilds.sql)。先更新資料庫，再發布前端。更新 [game-guard](../server/game-guard/README.md) 可讓公會讀寫各自限流。無須改動戰鬥節點。前端 `cloud-save-config.json` 的 `saveProtection`、`friendsEnabled`、`townFriendsEnabled`、`guildsEnabled` 需同時啟用。暫停入口可將 `guildsEnabled` 設為 `false`，資料仍會保留。
 
-公會會籍、華麗金屬、申請與訊息都存在 `ro_guard`。客戶端透過 `ro_guild_snapshot` 與 `ro_guild_action` 讀寫，須有有效登入及遊玩權限。公會使用現有的帳號私人頻道傳送變更提示，收到後重新核對會籍再讀資料。開啟公會時會刷新，視窗可見期間每 15 秒補查。成員的在線狀態依雲端遊玩權限估計，離線後最久約一分鐘才過期。南門會徽和公會名由會員自選展示，只供辨識，邀請仍須核對本次南門造訪識別。
+公會會籍、華麗金屬、申請與訊息都存在 `ro_guard`。客戶端透過 `ro_guild_snapshot` 與 `ro_guild_action` 讀寫，須有有效登入及遊玩權限。公會使用現有的帳號私人頻道傳送變更提示，收到後重新核對會籍再讀資料。開啟公會時會刷新，視窗可見期間每 15 秒補查。成員的在線狀態依雲端遊玩權限估計，離線後最久約一分鐘才過期。南門名牌依會籍自動顯示會徽、公會名與職稱，僅供辨識。新版前端忽略舊版的 `display` 設定，無須遷移資料。邀請仍須核對本次南門造訪識別。
 
 可在裝有 PostgreSQL 16 工具、Node 及 Chrome 的開發機執行 `npm ci` 和 `npm run test:guilds`。測試會建立獨立的本機 PostgreSQL，在模擬 Auth 及 Realtime 環境套用實際遷移，驗證 [SQL 權限與會籍](../tests/guilds.sql)、最後一席的併發處理和雙人瀏覽器操作。測試結束會關閉並移除測試資料庫。
 

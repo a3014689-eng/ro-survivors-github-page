@@ -182,8 +182,10 @@ export function parsePeer(value, id, area, jobs, equipment) {
   const pvpParty=value.pvpChallenges===1?validPvpParty(value.pvpParty):null;
   const contact = validPeerId(value.friendContact) ? {friendContact: value.friendContact} : {};
   // A cosmetic tag only. Membership and invitations use the authenticated service.
-  const emblem = value.guild?.emblem, title = cleanText(value.guild?.name, 16);
-  const guild = title && Number.isInteger(emblem) && emblem >= 0 && emblem < 20
-    ? {guild: {name: title, emblem}} : {};
-  return { id, name, look, lookSeq, motion, ...contact, ...guild, partyInvites: value.partyInvites === 1, inspect: value.inspect === 1 && validWhisperKey(value.whisperKey), ...(value.pvpChallenges===1?{pvpChallenges:true,...value.pvpDuels===1?{pvpDuels:true}:{},pvpBusy:value.pvpBusy===1,...pvpParty?{pvpParty}:{}}:{}), ...(validWhisperKey(value.whisperKey) ? { whisperKey: value.whisperKey } : {}), ...(quick && value.partyInvites === 1 ? { quick } : {}) };
+  const emblem = value.guild?.emblem, guildName = cleanText(value.guild?.name, 16);
+  const title = cleanText(value.guild?.title, 12);
+  const guild = guildName && Number.isInteger(emblem) && emblem >= 0 && emblem < 20
+    ? {guild: {name: guildName, emblem, ...(title ? {title} : {})}} : {};
+  const guildInvites = value.guildInvites === 1 && !!contact.friendContact && !value.guild;
+  return { id, name, look, lookSeq, motion, ...contact, ...guild, guildInvites, partyInvites: value.partyInvites === 1, inspect: value.inspect === 1 && validWhisperKey(value.whisperKey), ...(value.pvpChallenges===1?{pvpChallenges:true,...value.pvpDuels===1?{pvpDuels:true}:{},pvpBusy:value.pvpBusy===1,...pvpParty?{pvpParty}:{}}:{}), ...(validWhisperKey(value.whisperKey) ? { whisperKey: value.whisperKey } : {}), ...(quick && value.partyInvites === 1 ? { quick } : {}) };
 }

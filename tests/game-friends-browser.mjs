@@ -6,7 +6,18 @@ import {chromium} from "playwright";
 import {townRealtimeFixture} from "./fixtures/town-realtime.mjs";
 import {createPartyServer} from "../server/party-server.mjs";
 
-const battle = createPartyServer();
+import {createGuildWar} from "../server/guild-war.mjs";
+let warSeed=193,warOffset=0;
+const warEpoch=Date.now();
+const war = process.argv.includes("--war") ? {
+  arena:createGuildWar({
+    owner:{id:"prior",name:"守城旅團",emblem:10},
+    now:()=>600000+Date.now()-warEpoch+warOffset,random:()=>((warSeed=warSeed*16807%2147483647)/2147483647),
+  }),
+  redeem:token=>guildDB.redeem(token),
+  nextHour(){warOffset+=3600000;}
+} : null;
+const battle = createPartyServer({guildWar:war});
 const server = spawn("python3", ["serve_local.py", "--no-browser", "--port", "0", "--party-server", await battle.listen()], {
   cwd: new URL("../", import.meta.url),
 });
@@ -14,7 +25,9 @@ const chrome = process.env.CHROME_PATH ?? "/Applications/Google Chrome.app/Conte
 const alice = {id: randomUUID(), handle: "alice_hero", email: "alice@example.test", token: "friend-test-alice"};
 const bob = {id: randomUUID(), handle: "bob_hero", email: "bob@example.test", token: "friend-test-bob"};
 const newcomer = {id: randomUUID(), handle: null, email: "new@example.test", token: "friend-test-new"};
-const accounts = [alice, bob, newcomer];
+const novice = {id: randomUUID(), handle: null, email: "novice@example.test", token: "guild-test-novice"};
+const recruit = {id: randomUUID(), handle: "recruit", email: "recruit@example.test", token: "guild-test-recruit"};
+const accounts = [alice, bob, newcomer, novice, recruit];
 const errors = [];
 let browser;
 let relationship;
@@ -199,6 +212,7 @@ async function device(url, viewport) {
         if (account.handle || accounts.some(player => player.handle === data.handle)) {
           return route.fulfill({status: 409, json: {code: "23505", message: "Duplicate handle"}});
         }
+        guildDB?.setHandle(account,data.handle);
         account.handle = data.handle;
         return route.fulfill({status: 201, json: {handle: account.handle}});
       }
@@ -212,6 +226,10 @@ async function device(url, viewport) {
     const [rpc, name] = target.pathname.split("/").slice(-2);
     assert.equal(rpc, "rpc");
     return route.fulfill({json: answerRpc(name, account, data)});
+  });
+  if(war)await page.route("**/build/main-*.js",async route=>{
+    const response=await route.fetch();
+    await route.fulfill({response,body:(await response.text())+"\nwindow.__warGame=()=>W;window.__warTown=()=>ce;"});
   });
   await page.goto(url, {waitUntil: "domcontentloaded"});
   await page.locator('#sp-login-tab[aria-selected="true"]').waitFor();
@@ -458,9 +476,9 @@ try {
   if (process.argv.includes("--guilds")) {
     const {guildDatabase} = await import("./fixtures/guild-db.mjs");
     const {verifyGuilds} = await import("./guild-browser-steps.mjs");
-    guildDB = guildDatabase([alice,bob],channels);
+    guildDB = guildDatabase(accounts,channels);
     await guildDB.raceLastSeat();
-    await verifyGuilds({url,device,signIn,alice,bob,town,room});
+    await verifyGuilds({url,device,alice,bob,novice,newcomer,recruit,town,room,war,guildDB});
     assert.deepEqual(errors,[]);
   } else await verifyFriends(url);
 } finally {

@@ -48,6 +48,7 @@
     <link rel="stylesheet" href="./standalone-splash.css">
     <link rel="stylesheet" href="./cloud-save.css">
     <link rel="stylesheet" href="./standalone-guilds.css">
+    <link rel="stylesheet" href="./standalone-guild-war.css">
     <link rel="stylesheet" href="./standalone-town.css">
     <template data-scene-styles>
       <link rel="stylesheet" href="./standalone-town-rooms.css">
@@ -177,9 +178,22 @@
         <button class="ro-btn small hidden" id="bank-btn" type="button"><span id="bank-label">Subidas</span> <b id="bank-n">0</b><kbd class="desktop-only">B</kbd><kbd class="pad-key">Y</kbd></button>
       </div>
       <div id="minimap" class="ro-window">
-        <div class="ro-title"><span id="minimap-name"></span> <span id="minimap-coords"></span></div>
-        <canvas></canvas>
-        <div class="mm-zoom"><button class="ro-btn small" data-zoom="out" aria-label="Alejar minimapa">−</button><button class="ro-btn small" data-zoom="in" aria-label="Acercar minimapa">+</button></div>
+        <button id="minimap-toggle" type="button" aria-controls="minimap-body" aria-expanded="true">
+          <svg class="mm-close" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 6l12 12M6 18 18 6"/>
+          </svg>
+          <svg class="mm-map" viewBox="0 0 28 28" aria-hidden="true">
+            <path fill="#d6e7ff" d="M2 7l8-3 8 3 8-3v17l-8 3-8-3-8 3Z"/>
+            <path fill="#98bfef" d="M10 4v17l8 3V7Z"/>
+            <path fill="#e95353" stroke="#993445" d="M19 15c-1.3-1.6-5-5.5-5-8a5 5 0 1 1 10 0c0 2.5-3.7 6.4-5 8Z"/>
+            <circle cx="19" cy="7" r="2" fill="#fff" stroke="none"/>
+          </svg>
+        </button>
+        <div id="minimap-body">
+          <div class="ro-title"><span id="minimap-name"></span> <span id="minimap-coords"></span></div>
+          <canvas></canvas>
+          <div class="mm-zoom"><button class="ro-btn small" data-zoom="out" aria-label="Alejar minimapa">−</button><button class="ro-btn small" data-zoom="in" aria-label="Acercar minimapa">+</button></div>
+        </div>
       </div>
       <div id="skillbar"></div>
       <div id="runitems"></div>
@@ -591,7 +605,13 @@
       <div class="ro-window stages-window">
         <div class="ro-title">Expediciones</div>
         <div class="ro-body stages-body">
-          <div class="stg-side"><div id="stg-gs" class="stg-gs"></div><div id="stg-list" class="stg-list"></div></div>
+          <div class="stg-side">
+            <div class="stg-toolbar">
+              <div id="stg-gs" class="stg-gs"></div>
+              <nav id="stg-pages"></nav>
+            </div>
+            <div id="stg-list" class="stg-list"></div>
+          </div>
           <div id="stg-detail" class="stg-detail"></div>
         </div>
         <div class="btn-row pad">
@@ -599,7 +619,7 @@
           <span class="spacer"></span>
           <button class="ro-btn stg-go hidden" id="stg-skip">Saltar historia</button>
           <button class="ro-btn stg-go hidden" id="stg-story">Historia</button>
-          <button class="ro-btn primary stg-go" id="stg-go">Partir</button>
+          <button class="ro-btn primary stg-go" id="stg-go" aria-keyshortcuts="Space">Partir</button>
         </div>
       </div>
     </div>
@@ -858,7 +878,7 @@
         <div class="ro-body center">
           <div id="go-stats"></div>
         </div>
-        <div class="btn-row pad"><button class="ro-btn primary" id="btn-restart">Volver al personaje</button></div>
+        <div class="btn-row pad"><button class="ro-btn primary" id="btn-restart" aria-keyshortcuts="Space">Volver al personaje</button></div>
       </div>
     </div>
 
