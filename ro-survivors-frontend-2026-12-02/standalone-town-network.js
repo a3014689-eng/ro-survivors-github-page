@@ -2,7 +2,7 @@ import {createTownChatFeed} from "./standalone-town-chat-feed.js";
 import { TOWN_MAP, TOWN_VERSION, CHAT_INTERVAL, cleanText, validPeerId, parsePeer, validateMotion, validateLook } from "./standalone-town-protocol.js";
 import { createWhisperIdentity, createWhisperTransport } from "./standalone-town-whisper.js";
 
-export async function createTownNetwork({ config, id, metadata, area, jobs, equipment, onPeer, onMotion, onLook = () => {}, onContact = () => {}, onLeave, onChat, onWhisper = () => {}, onRelayStatus = () => {}, onParty = () => {}, onInspect = () => {}, partyInvites = false, onEmote = () => {}, onStatus, onCount, clientFactory, whisperIdentity }) {
+export async function createTownNetwork({ config, id, metadata, area, jobs, equipment, onPeer, onMotion, onLook = () => {}, onContact = () => {}, onGuild = () => {}, onLeave, onChat, onWhisper = () => {}, onRelayStatus = () => {}, onParty = () => {}, onInspect = () => {}, partyInvites = false, onEmote = () => {}, onStatus, onCount, clientFactory, whisperIdentity }) {
   const identity = await (whisperIdentity ?? createWhisperIdentity());
   // inspect: 1 tells peers this client answers 查看裝備 requests.
   const snapshot = () => ({ ...metadata(), whisperKey: identity.publicKey, partyInvites: partyInvites ? 1 : 0, inspect: 1 });
@@ -120,6 +120,10 @@ export async function createTownNetwork({ config, id, metadata, area, jobs, equi
         receiveLook(peerId, { look: peer.look, seq: peer.lookSeq });
         // Quick-party seeking changes through Presence only.
         const current = peers.get(peerId);
+        if (current.guild?.name !== peer.guild?.name || current.guild?.emblem !== peer.guild?.emblem) {
+          current.guild = peer.guild;
+          onGuild(peerId, peer.guild);
+        }
         if (current.friendContact !== peer.friendContact) {
           current.friendContact = peer.friendContact;
           onContact(peerId);

@@ -8492,7 +8492,20 @@ window.addEventListener("ro-perf-toggle",()=>{
 function playEntryMusic() {
   H.music("title");
 }
-function IV(){playEntryMusic();const a=()=>{window.removeEventListener("pointerdown",a),window.removeEventListener("keydown",a),H.unlock(),!W&&!document.getElementById("splash").classList.contains("menu")&&playEntryMusic()};window.addEventListener("pointerdown",a),window.addEventListener("keydown",a)}const K0=new Set;function pE(a,e){const t=`${a}: ${(e==null?void 0:e.message)??e}`;K0.has(t)||K0.size>20||(K0.add(t),console.error("[frame]",a,e),Jo(`error en el frame (${t.slice(0,120)})`))}function gi(a){return!document.getElementById(a).classList.contains("hidden")}function RV(a){if(gi("npc-dialog"))return a.stopImmediatePropagation(),ve("npc-dialog");if(gi("shop")||gi("charcreate"))return;if(gi("stages"))return ve("stages");if(gi("special-dungeons"))return document.getElementById("sd-close").click();if(gi("friends"))return ve("friends");if(gi("cp-sock"))return ve("cp-sock");if(gi("charpanel"))return document.getElementById("cp-back").click();if(W&&(yt!=null&&yt.runStats.isOpen))return yt.runStats.close();if(W)return _c();[...document.querySelectorAll(".overlay:not(.hidden)")].filter(t=>t.id!=="charselect").length||jV()}function A3(a){
+function IV() {
+  playEntryMusic();
+  // A finger touching the screen is not yet a media activation on iOS.
+  // Capture touchend before controls stop it and before the first click sound.
+  const events = ["pointerdown", "touchend", "click", "keydown"];
+  const activate = event => {
+    if (!event.isTrusted || (event.type === "pointerdown" && event.pointerType !== "mouse")) return;
+    for (const type of events) window.removeEventListener(type, activate, true);
+    H.unlock();
+    if (!W && !document.getElementById("splash").classList.contains("menu")) playEntryMusic();
+  };
+  for (const type of events) window.addEventListener(type, activate, { capture: true, passive: true });
+}
+const K0=new Set;function pE(a,e){const t=`${a}: ${(e==null?void 0:e.message)??e}`;K0.has(t)||K0.size>20||(K0.add(t),console.error("[frame]",a,e),Jo(`error en el frame (${t.slice(0,120)})`))}function gi(a){return!document.getElementById(a).classList.contains("hidden")}function RV(a){if(gi("npc-dialog"))return a.stopImmediatePropagation(),ve("npc-dialog");if(gi("shop")||gi("charcreate"))return;if(gi("stages"))return ve("stages");if(gi("special-dungeons"))return document.getElementById("sd-close").click();if(gi("friends"))return ve("friends");if(gi("cp-sock"))return ve("cp-sock");if(gi("charpanel"))return document.getElementById("cp-back").click();if(W&&(yt!=null&&yt.runStats.isOpen))return yt.runStats.close();if(W)return _c();[...document.querySelectorAll(".overlay:not(.hidden)")].filter(t=>t.id!=="charselect").length||jV()}function A3(a){
   const inSouthGate = document.body.classList.contains("in-south-gate-town");
   if (inSouthGate && ce) {
     ce.keys.clear();

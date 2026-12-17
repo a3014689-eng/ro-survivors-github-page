@@ -14,6 +14,12 @@ const main = await readFile(new URL(entry, root), "utf8");
 const hook = `
 window.phoneFixture = {
   mapZoom() { return yt.minimap.zoomIndex; },
+  watchFirstTap() {
+    this.audioOnTouch = [];
+    for (const type of ["touchstart", "touchend"]) {
+      window.addEventListener(type, () => this.audioOnTouch.push([type, !!H.ctx]), { capture:true, once:true });
+    }
+  },
   track() { return H.bgmEl?.dataset.id ?? H.pendingTrack; },
   playing() { return !!H.bgmEl && !H.bgmEl.paused && H.bgmEl.currentTime > 0; },
   rememberTitle() { this.title = H.bgmEl; },
@@ -171,7 +177,10 @@ try {
     await shot("home-"+size.width);
   }
   await shot("home");
+  await page.evaluate(()=>window.phoneFixture.watchFirstTap());
   await page.touchscreen.tap(192,148);
+  assert.deepEqual(await page.evaluate(()=>window.phoneFixture.audioOnTouch),
+    [["touchstart", false], ["touchend", true]], "initialize audio on touch release");
   if (!useWebkit) {
     await page.waitForFunction(()=>window.phoneFixture.playing());
     await page.evaluate(()=>window.phoneFixture.rememberTitle());
@@ -248,6 +257,10 @@ try {
   assert.equal(await page.evaluate(()=>window.phoneFixture.track()),"title");
   await page.evaluate(()=>window.phoneFixture.battle());
   assert.equal(await page.evaluate(()=>window.phoneFixture.track()),"field");
+  if (!useWebkit) {
+    assert.equal(await page.evaluate(()=>window.phoneFixture.sameTitle()),true,"reuse the unlocked player for the field");
+    await page.waitForFunction(()=>window.phoneFixture.playing());
+  }
   const rate='[data-battle-control="speed"]';
   for (const size of [dims(390,844),dims(844,390),dims(320,480),dims(568,320),dims(440,956),dims(956,440)]) {
     await page.setViewportSize(size);

@@ -32,7 +32,17 @@
 .town-heading { top: max(16px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); min-width: 216px; }
 .town-place-body { display: grid; gap: 3px; padding: 10px 14px; background: #f4f7fc; }
 .town-place-body strong { font-size: 14px; }
-#town-connection { color: #4a5f79; font-size: 12px; }
+#town-connection {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  min-width: 0;
+  max-width: 19em;
+  color: #4a5f79;
+  font-size: 12px;
+}
+#town-account { white-space: nowrap; }
+#town-player-id { color: #263b56; min-width: 0; word-break: break-all; }
 [data-connection="online"] #town-connection { color: #206446; }
 [data-connection="error"] #town-connection,
 [data-connection="reconnecting"] #town-connection { color: #8c3d26; }

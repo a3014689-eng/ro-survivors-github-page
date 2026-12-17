@@ -47,6 +47,7 @@
     </template>
     <link rel="stylesheet" href="./standalone-splash.css">
     <link rel="stylesheet" href="./cloud-save.css">
+    <link rel="stylesheet" href="./standalone-guilds.css">
     <link rel="stylesheet" href="./standalone-town.css">
     <template data-scene-styles>
       <link rel="stylesheet" href="./standalone-town-rooms.css">
@@ -95,6 +96,7 @@
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-geffen-dungeon.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-glast-heim-story.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-glast-heim.js" />
+    <link data-startup-module rel="modulepreload" crossorigin href="./standalone-guilds.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-inventory-skills.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-item-pages.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-jeweler.js" />
@@ -203,6 +205,7 @@
       <div id="lobby-actions">
         <button class="ro-btn" id="lobby-town" type="button" lang="zh-Hant">南門組隊聊天</button>
         <button class="ro-btn" id="lobby-friends">Amigos <span id="lobby-friends-on" class="fr-badge on hidden"></span><span id="lobby-friends-n" class="fr-badge hidden"></span></button>
+        <button class="ro-btn" id="lobby-guild" type="button" data-open-guild hidden>公會</button>
         <button class="ro-btn" id="lobby-char">Personaje <kbd class="desktop-only">C</kbd></button>
         <button class="ro-btn" id="lobby-switch">Cambiar personaje <kbd class="desktop-only">X</kbd></button>
         <button class="ro-btn" id="lobby-options" aria-label="Opciones">⚙ <kbd class="desktop-only">Esc</kbd></button>
@@ -337,6 +340,7 @@
           <button class="ro-btn small" type="button" id="btn-pvp-build" lang="zh-Hant" disabled>PVP 配置</button>
           <button class="ro-btn small" type="button" id="save-cloud" hidden>Cloud save</button>
           <button class="ro-btn small" type="button" id="save-friends" hidden>Friends</button>
+          <button class="ro-btn small" type="button" id="save-guild" data-open-guild hidden>公會</button>
           <small class="cloud-sync-status" role="status" hidden></small>
           <input type="file" id="save-import-file" accept=".json,application/json" hidden>
         </div>
@@ -1014,6 +1018,18 @@
       </div>
     </div>
 
+    <dialog id="game-guild" lang="zh-Hant" class="ro-window" aria-labelledby="guild-title">
+      <h2 class="ro-title" id="guild-title" tabindex="-1" autofocus>公會</h2>
+      <nav id="guild-tabs" aria-label="公會功能"></nav>
+      <div class="ro-body" id="guild-content"></div>
+      <p id="guild-status" role="status" aria-live="polite"></p>
+      <div class="btn-row pad">
+        <button class="ro-btn" type="button" id="guild-close">關閉</button>
+        <span class="spacer"></span>
+        <button class="ro-btn" type="button" id="guild-refresh">重新整理</button>
+      </div>
+    </dialog>
+
     <button id="friend-notice" class="ro-btn" type="button" hidden></button>
     <dialog id="game-friends" class="ro-window friends-window" aria-labelledby="game-friends-title">
       <h2 class="ro-title" id="game-friends-title" tabindex="-1" autofocus>Friends</h2>
@@ -1038,6 +1054,7 @@
       <div class="btn-row pad">
         <button class="ro-btn" type="button" id="friends-close">Close</button>
         <span class="spacer"></span>
+        <button class="ro-btn" type="button" id="friends-guild" data-open-guild hidden>公會</button>
         <button class="ro-btn" type="button" id="friends-account" hidden>Open account</button>
         <button class="ro-btn" type="button" id="friends-refresh" hidden>Refresh</button>
       </div>

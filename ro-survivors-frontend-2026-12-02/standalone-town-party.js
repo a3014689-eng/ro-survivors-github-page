@@ -1,3 +1,4 @@
+import {guildService} from "./standalone-guilds.js";
 import {DUEL_UI_ENABLED} from "./standalone-duel-protocol.js";
 import {pvpRoomLimit} from "./standalone-pvp-protocol.js";
 import {PARTY_LIMIT} from "./standalone-party-protocol.js";
@@ -140,6 +141,14 @@ export function mountTownPartyInvites({lobby,townFriends,getNetwork,getParty,sys
     const menu=document.createElement("div");menu.className="player-menu town-player-menu";menu.id="player-menu";
     const name=document.createElement("b");name.textContent=peer.name;menu.append(name);
     const actions=[["邀請組隊","invite",()=>void invite(peer.id)],...(inspect?[["查看裝備","inspect",()=>void inspect(peer.id)]]:[]),["密語","whisper",()=>whisperTo(peer.id,peer.name)],["關閉","close",()=>{}]];
+    if (peer.guild) {
+      const tag = document.createElement("small");
+      tag.textContent = peer.guild.name;
+      menu.append(tag);
+    }
+    if (peer.friendContact && guildService?.canInvite()) {
+      actions.unshift(["邀請入會","guild",()=>guildService.invitePlayer(peer.name,{peer:peer.id,contact:peer.friendContact})]);
+    }
     const challenge=getChallenge();
     if(challenge)actions.splice(1,0,...(DUEL_UI_ENABLED?[["邀請 1v1 決鬥","pvp-duel",()=>void challenge.request(peer.id,1,"duel")]]:[]),["邀請 1v1 送怪戰","pvp-1v1",()=>void challenge.request(peer.id,1)],["邀請 2v2 送怪戰","pvp-2v2",()=>void challenge.request(peer.id,2)]);
     const friend=document.createElement("button");
