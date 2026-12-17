@@ -29,8 +29,8 @@ export function partyServerURL(address) {
   return url;
 }
 
-// Count only. Gate visitors do not need a room or any player credentials.
-export function subscribeBattleCount(serverUrl, onCount, EventSourceImpl=globalThis.EventSource) {
+// Public town events share one connection. Visitors need no room or credentials.
+export function subscribeBattleCount(serverUrl, onCount, EventSourceImpl=globalThis.EventSource, onWarNotice) {
   if (!onCount || !EventSourceImpl) return;
   const url = new URL("town/stream", partyServerURL(serverUrl));
   let source, expiry, closed = false;
@@ -48,6 +48,12 @@ export function subscribeBattleCount(serverUrl, onCount, EventSourceImpl=globalT
     // Even an unchanged number is refreshed every 25 seconds.
     expiry = setTimeout(clearCount, 55000);
     onCount(count);
+  });
+  if (onWarNotice) source.addEventListener("guild-war", event => {
+    if (closed) return;
+    let notice;
+    try { notice = JSON.parse(event.data); } catch { return; }
+    onWarNotice(notice);
   });
   source.addEventListener("error", clearCount);
   return () => { closed = true; clearTimeout(expiry); source.close(); };

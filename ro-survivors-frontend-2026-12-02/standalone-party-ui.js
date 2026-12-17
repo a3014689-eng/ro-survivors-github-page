@@ -19,7 +19,7 @@ export async function waitingStandalonePartyBattle(name,{configLoader=null}={}) 
 }
 
 // Extends the native NPC dialog and town action row; no second window system.
-export async function mountStandaloneParty({actions,profile,showDialog,hideDialog,dialogRoot,optionsRoot,canStart,onStart,onError=()=>{},interactionBlocked=()=>false,configLoader,describeTrip=null,stageName=null,chooseTrip=null,pendingRun=()=>null,abandonRun=null,pvpBuild=null,onChange=()=>{},onChat,onBattleCount,resume=null,beforeQuickPvp=()=>{}}) {
+export async function mountStandaloneParty({actions,profile,showDialog,hideDialog,dialogRoot,optionsRoot,canStart,onStart,onError=()=>{},interactionBlocked=()=>false,configLoader,describeTrip=null,stageName=null,chooseTrip=null,pendingRun=()=>null,abandonRun=null,pvpBuild=null,onChange=()=>{},onChat,onBattleCount,onWarNotice,resume=null,beforeQuickPvp=()=>{}}) {
   let config;
   try {config=await loadPartyConfig(configLoader);}
   catch{resume?.close();return null;}
@@ -384,7 +384,7 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
     if(ruleFocus)dialogRoot()?.querySelector(`[name="party-pvp-rules"][value="${ruleFocus}"]`)?.focus();
   }
   window.addEventListener("hashchange",receiveInvitation);receiveInvitation();
-  const stopCounting = subscribeBattleCount(config.serverUrl,onBattleCount);
+  const stopCounting = subscribeBattleCount(config.serverUrl,onBattleCount,globalThis.EventSource,onWarNotice);
   return Object.freeze({
     serverUrl: config.serverUrl,
     get room(){return room;},

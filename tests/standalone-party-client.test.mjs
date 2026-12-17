@@ -21,12 +21,17 @@ test("town counts distinguish zero from a stale, missing or disconnected battle 
     constructor(url){ super(); source=this; this.url=url; }
     close(){ this.closed=true; }
   }
-  const counts=[];
-  const stop=subscribeBattleCount("https://example.org/v2",n=>counts.push(n),News);
+  const counts=[],notices=[];
+  const stop=subscribeBattleCount("https://example.org/v2",n=>counts.push(n),News,n=>notices.push(n));
   assert.equal(source.url,"https://example.org/v2/town/stream");
   const update=data=>source.dispatchEvent(new MessageEvent("battle-count",{data}));
   assert.deepEqual(counts,[]);
   update("18");
+  const notice=data=>source.dispatchEvent(new MessageEvent("guild-war",{data}));
+  notice("not json");
+  notice('{"kind":"capture"}');
+  assert.deepEqual(notices,[{kind:"capture"}]);
+  assert.deepEqual(counts,[18]);
   source.dispatchEvent(new Event("error"));
   update("0");
   update("-1");
@@ -36,6 +41,8 @@ test("town counts distinguish zero from a stale, missing or disconnected battle 
   update("2");
   stop();
   assert.ok(source.closed);
+  notice('{"kind":"result"}');
+  assert.equal(notices.length,1);
   update("1");
   t.mock.timers.tick(60000);
   assert.equal(counts.at(-1),2);

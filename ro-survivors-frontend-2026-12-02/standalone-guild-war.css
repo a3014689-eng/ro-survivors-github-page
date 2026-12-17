@@ -83,3 +83,20 @@
   #guild-war-hud { left:max(7px,env(safe-area-inset-left));top:99px;max-width:92vw; }
   #guild-war-hud button { font-size:12px;padding:4px 6px; }
 }
+
+/* The arena stays visible and interactive while the server counts down. */
+#guild-war-respawn {
+  position:absolute; top:66%; left:50%; transform:translate(-50%,-50%);
+  z-index:6; display:flex; align-items:center; gap:12px; pointer-events:none;
+  padding:9px 18px 13px; border:1px solid #a3bcf7; border-radius:12px;
+  background:linear-gradient(#2f4a80f5,#162848f5); color:white; white-space:nowrap;
+  box-shadow:0 2px 10px #10214173,inset 0 0 0 2px #ffffff19;
+  font-size:16px; font-weight:bold; text-shadow:0 1px 2px #0d1b36;
+}
+#guild-war-respawn[hidden] { display:none; }
+#guild-war-respawn span { padding-right:12px; border-right:1px solid #bfd6ff7a; color:#dbe9ff; font-size:14px; }
+#guild-war-respawn b { font-size:24px; color:#ffdc83; font-variant-numeric:tabular-nums; }
+#guild-war-respawn i {
+  position:absolute; left:14px; right:14px; bottom:7px; height:3px; border-radius:3px;
+  background:#ffe098; transform-origin:left; transform:scaleX(var(--remaining,1));
+}

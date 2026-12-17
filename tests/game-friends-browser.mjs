@@ -15,6 +15,7 @@ const war = process.argv.includes("--war") ? {
     now:()=>600000+Date.now()-warEpoch+warOffset,random:()=>((warSeed=warSeed*16807%2147483647)/2147483647),
   }),
   redeem:token=>guildDB.redeem(token),
+  advance(ms){warOffset+=ms;},
   nextHour(){warOffset+=3600000;}
 } : null;
 const battle = createPartyServer({guildWar:war});

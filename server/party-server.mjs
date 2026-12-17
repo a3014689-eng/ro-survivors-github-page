@@ -89,14 +89,19 @@ export function createPartyServer({guildWar=null,worldBoss=null,worldBossIdentit
   }
   // Send a snapshot immediately, then only changes and a 25-second heartbeat.
   // A slow reader must not accumulate queued updates indefinitely.
-  function sendBattleCount(response,count) {
-    if (!response.write(`event: battle-count\ndata: ${count}\n\n`)) {
-      townStreams.delete(response);
-      response.destroy();
-      return;
-    }
-    townStreams.set(response,count);
+  function sendTownEvent(response, payload) {
+    if (response.write(payload)) return true;
+    townStreams.delete(response);
+    response.destroy();
+    return false;
   }
+  function sendBattleCount(response,count) {
+    if (sendTownEvent(response,`event: battle-count\ndata: ${count}\n\n`)) townStreams.set(response,count);
+  }
+  const unsubscribeWar = guildWar?.arena.subscribe(notice => {
+    const payload = `event: guild-war\ndata: ${JSON.stringify(notice)}\n\n`;
+    for (const response of townStreams.keys()) sendTownEvent(response, payload);
+  });
   // A hidden tab stops its frame loop, so the battle host must be a member whose
   // game is in the foreground whenever one is available.
   const nextHost = (room,team=null) => { const list=active(room).filter(member=>team===null||member.team===team); return list.find(member => !member.away) ?? list[0]; };
@@ -527,6 +532,7 @@ export function createPartyServer({guildWar=null,worldBoss=null,worldBossIdentit
     async close(){
       clearInterval(sweep);
       clearInterval(pvpTick);
+      unsubscribeWar?.();
       war?.close();
       clearInterval(worldBossSave);
       clearInterval(worldBossStream);

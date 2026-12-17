@@ -39,7 +39,7 @@ export function freshBuild(job) {
 export function warBuild(job, input) {
   if (!Object.hasOwn(WAR_JOBS,job) || !input || Object.keys(input).some(k=>!["skills","gear","cards"].includes(k))) return null;
   const {skills,gear,cards}=input, def=WAR_JOBS[job];
-  if (!Array.isArray(skills) || skills.length!==def.limit || skills[0]!==def.start ||
+  if (!Array.isArray(skills) || skills.length!==def.limit ||
       new Set(skills).size!==skills.length || skills.some(id=>!def.skills.includes(id))) return null;
   if (!gear || Array.isArray(gear) || Object.keys(gear).length!==Object.keys(SLOTS).length ||
       Object.keys(SLOTS).some(k=>!Object.hasOwn(gear,k)||!Number.isInteger(gear[k])||!STANDARD[k][gear[k]])) return null;

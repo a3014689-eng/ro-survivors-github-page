@@ -1,4 +1,4 @@
-import {CENTER,HALL,CELL,targetNid} from "./standalone-guild-war-rules.js";
+import {CENTER,HALL,CELL,RESPAWN,targetNid} from "./standalone-guild-war-rules.js";
 
 // This objective lives in the same Three scene and depth buffer as the castle.
 // Its footprint and target use the same world coordinates as walk/pathfinding.
@@ -50,7 +50,13 @@ function makeHud(game,session,emblem,quit){
   const focus=group.querySelector(".war-focus");
   group.querySelector(".war-leave").onclick=quit;
   button.onclick=()=>{list.hidden=!list.hidden;button.setAttribute("aria-expanded",String(!list.hidden));};
-  hud.append(group);
+  const countdown=document.createElement("div");
+  countdown.id="guild-war-respawn";
+  countdown.hidden=true;
+  countdown.setAttribute("role","status");
+  countdown.innerHTML='<span>已陣亡</span><strong>復活倒數 <b></b> 秒</strong><i aria-hidden="true"></i>';
+  const seconds=countdown.querySelector("b");
+  hud.append(group,countdown);
   const objective={def:{boss:"mvp",name:"華麗金屬",id:"emperium"},maxHp:session.maxMetal,hp:session.metal};
   const bar=document.getElementById("boss-bar");
   let rows=session.rows;
@@ -66,7 +72,7 @@ function makeHud(game,session,emblem,quit){
   }
   rank(rows);
   return {focus,rank,name,
-    status(packet,defense,locked,respawn){
+    status(packet,defense,locked,respawnMs){
       objective.hp=packet.hp;
       game.events.onBosses([objective]);
       const title=bar.querySelector(".boss-name span:last-child");
@@ -75,10 +81,16 @@ function makeHud(game,session,emblem,quit){
       group.dataset.hp=Math.ceil(packet.hp);
       button.textContent=(title?"戰況":"金屬 "+Math.ceil(packet.hp))+" · "+name(packet.holder);
       button.title="華麗金屬 "+hp+"　防守 "+name(packet.holder);
-      focus.disabled=defense||!!respawn;
-      focus.textContent=respawn?"復活 "+respawn+" 秒":defense?"防守金屬":locked?"解除鎖定":"鎖定金屬";
+      countdown.hidden=respawnMs<=0;
+      if(respawnMs>0){
+        const left=String(Math.ceil(respawnMs/1000));
+        if(seconds.textContent!==left)seconds.textContent=left;
+        countdown.style.setProperty("--remaining",Math.min(1,respawnMs/RESPAWN));
+      }
+      focus.disabled=defense||respawnMs>0;
+      focus.textContent=defense?"防守金屬":locked?"解除鎖定":"鎖定金屬";
     },
-    destroy(){game.events.onBosses([]);group.remove();},
+    destroy(){game.events.onBosses([]);group.remove();countdown.remove();},
   };
 }
 
@@ -135,6 +147,7 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit}){
   }
   hud.focus.onclick=()=>focus(0);
   g.moveTo=(x,y)=>{
+    if(g.player.dead)return;
     const target=[...targets.values()].find(e=>Math.hypot(e.x-x,e.y-y)<(e.warId===0?62:24));
     if(target)selected=target.warId;
     moveTo(x,y);
@@ -142,7 +155,7 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit}){
   const onCast=g.onSkillCast.bind(g);
   g.onSkillCast=weapon=>{
     onCast(weapon);
-    if(active&&casts.length<8)casts.push(native.cast(g,weapon));
+    if(active&&!g.player.dead&&casts.length<8)casts.push(native.cast(g,weapon));
   };
   for(const method of ["healPlayer","trickleHeal"]){
     const run=g[method].bind(g);
@@ -152,7 +165,7 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit}){
       if(g.hp>before){healing+=g.hp-before;g.hp=before;}
     };
   }
-  g.shareParty=effect=>{if(support.length<8)support.push(effect);};
+  g.shareParty=effect=>{if(!g.player.dead&&support.length<8)support.push(effect);};
   const number=g.addNumber.bind(g);
   g.addNumber=(amount,x,y,...rest)=>{
     // Suppress the preliminary full hit on a player. The server delivers the
@@ -230,14 +243,16 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit}){
     if(!loaded)return;
     const own=packet.entities.find(row=>row[0]===me);
     if(!own)return;
-    if(life!==own[6]){
+    // Rejoining after a death can already have the new life number. The
+    // authoritative HP still needs to restore the local character in that case.
+    if(life!==own[6] || (own[3]>0 && g.player.dead)){
       life=own[6];hits.clear();receipts=[];healing=0;
-      if(g.player.dead)g.perkRevive();
+      if(own[3]>0 && g.player.dead)g.perkRevive();
       resetPos(own);
     }
     if(!own[3]&&!g.player.dead){
-      g.player.die();g.deathTimer=Infinity;g.releaseKeys();g.movePath=null;
-      casts=[];hits.clear();healing=0;selected=null;
+      g.player.die();g.releaseKeys();g.movePath=null;
+      casts=[];support=[];hits.clear();healing=0;selected=null;
     }
     if(Math.hypot(g.player.x-own[1],g.player.y-own[2])>170)resetPos(own);
     g.hp=own[3];
@@ -301,7 +316,7 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit}){
       if(event.kind==="revive"&&event.to===me)native.capture(g,g.player);
     }
     metal.update(packet.hp<oldHp);oldHp=packet.hp;
-    hud.status(packet,defense,selected===0,Math.max(0,Math.ceil((own[5]-packet.at)/1000)));
+    hud.status(packet,defense,selected===0,Math.max(0,own[5]-packet.at));
     g.state=packet.paused?"partywait":"playing";
   }
   function update(dt){

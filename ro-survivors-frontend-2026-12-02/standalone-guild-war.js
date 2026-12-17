@@ -81,20 +81,20 @@ export function openGuildWar({profile,guild,member,native,emblem,ticket,onClose,
     });
     if(page===0){
       const list=text("div",null,"war-skills");
-      content.append(text("p","選滿 "+def.limit+" 招，包含固定起始技能。入場後會自動施放。沿用遠征技能與卡片效果。"),list);
+      content.append(text("p","選滿 "+def.limit+" 招，起始技能可取消。入場後自動施放。"),list);
       for(const id of def.skills){
-        const meta=native.skill(id),used=build.skills.includes(id),fixed=id===def.start;
+        const meta=native.skill(id),used=build.skills.includes(id);
         const choice=button("",()=>{
           if(used)build.skills=build.skills.filter(s=>s!==id);
           else if(build.skills.length<def.limit)build.skills.push(id);
           else return notify("已選滿，請先取消一招。");
           const top=content.scrollTop;step(0);content.scrollTop=top;
         });
-        choice.dataset.skill=id;choice.className="war-choice";choice.disabled=fixed||locked;
+        choice.dataset.skill=id;choice.className="war-choice";choice.disabled=locked;
         choice.setAttribute("aria-pressed",String(used));
         const description=text("span");
         description.append(text("b",meta.name),text("small","基礎冷卻 "+WAR_ACTIONS[id].cd+" 秒"));
-        choice.append(picture(meta.icon),description,text("strong",fixed?"固定":used?"✓":"＋"));
+        choice.append(picture(meta.icon),description,text("strong",used?"✓":"＋"));
         list.append(choice);
       }
       const next=button("選擇裝備",()=>step(1),true);

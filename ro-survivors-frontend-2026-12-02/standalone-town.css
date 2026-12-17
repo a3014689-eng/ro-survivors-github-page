@@ -221,3 +221,39 @@
 }
 .in-south-gate-town .town-service-name { cursor: pointer; pointer-events: auto; }
 .in-south-gate-town .town-service-name:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+
+/* A short public notice below the world boss ticker. Leave the map clickable. */
+#south-gate-town .town-war-news {
+  position: absolute;
+  top: max(104px, calc(env(safe-area-inset-top) + 94px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: max-content;
+  max-width: min(480px, 92vw);
+  box-sizing: border-box;
+  padding: 9px 18px;
+  border: 1px solid #a7c5ff;
+  border-radius: 12px;
+  box-shadow: 0 2px 7px #101b3e60, inset 0 0 0 2px #ffffff16;
+  color: white;
+  background: linear-gradient(#334f84f5, #1a3059f5);
+  text-shadow: 0 1px 2px #081c43;
+  text-align: center;
+  line-height: 1.4;
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+.town-war-news .guild-crest { width: 36px; height: 36px; flex: none; }
+.town-war-news strong { display: block; color: #ffe098; font-size: 16px; }
+.town-war-news span { font-size: 13px; font-variant-numeric: tabular-nums; }
+#south-gate-town .town-war-news[data-kind="result"] { border-color: #ffdd92; }
+@media (max-width: 600px) and (orientation: portrait) {
+  #south-gate-town .town-war-news { top: clamp(184px, 34vh, 300px); padding: 7px 12px; }
+  .town-war-news strong { font-size: 14px; }
+  .town-war-news span { font-size: 12px; }
+}

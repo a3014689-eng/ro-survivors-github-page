@@ -1,6 +1,22 @@
 import assert from "node:assert/strict";
-import {WAR_CARDS} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-catalog.js";
+import {WAR_CARDS, freshBuild} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
 const save=page=>page.evaluate(()=>[localStorage.getItem("ro-survivors.characters.v1"),localStorage.getItem("ro-survivors.account.v1")]);
+
+// Drive the real damage ledger through the same native input as a third player.
+// Advance only the disposable arena clock between hits, never the browser's.
+function attack(war, target, epoch, hits) {
+  const {id} = war.arena.join(
+    {seat:"attacker", guild:"other", name:"遠征騎士團", emblem:5},
+    {name:"騎士", look:{job:"swordsman", gender:"m"}},
+    {...freshBuild("swordsman"), skills:["magnum","sword_dance","shield_bash","endure"]},
+    war.arena.start);
+  assert.ok(id);
+  for (let seq=1; seq<=hits; seq++) {
+    war.advance(2000);
+    war.arena.control(id, {t:"native", seq, life:1, hits:[[target,3000,epoch]]});
+  }
+  war.arena.leave(id);
+}
 
 export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
   assert.equal(guildDB.rpc("ro_guild_war_pass",bob),null);
@@ -22,6 +38,15 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
     });
     assert.deepEqual(state, {count:2, textures:1, green:true, flanking:true});
   }
+  attack(war,0,0,6);
+  await b.locator('.town-war-news[data-kind="capture"]').getByText("遠征騎士團 攻佔華麗金屬").waitFor({timeout:10000});
+  if(process.env.GUILD_SCREENSHOTS)await b.screenshot({path:process.env.GUILD_SCREENSHOTS+"/capture.png"});
+  war.nextHour();
+  await b.locator('.town-war-news[data-kind="result"]').getByText("守城旅團 佔領普隆德拉").waitFor({timeout:10000});
+  assert.equal(await b.locator("#chat-log").getByText(/遠征騎士團 攻佔華麗金屬/).count(),1);
+  assert.equal(await b.locator("#chat-log").getByText(/守城旅團 佔領普隆德拉/).count(),1);
+  if(process.env.GUILD_SCREENSHOTS)await b.screenshot({path:process.env.GUILD_SCREENSHOTS+"/result.png"});
+  console.log("A guildless visitor received the capture and final owner on the public town stream.");
   const pass=guildDB.rpc("ro_guild_war_pass",alice);
   assert.equal(guildDB.redeem(pass).name,"星光旅團");
   assert.equal(guildDB.redeem(pass),null);
@@ -41,11 +66,15 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
     const dialog=page.locator("#guild-war");
     await page.locator("#guild-war-open").click();
     await dialog.waitFor();
-    const skill=dialog.locator("[data-skill]:enabled");
-    await screen(page,"war-skills-"+size);
+    const starter=dialog.locator('[data-skill][aria-pressed="true"]');
+    assert.equal(await starter.count(),1);
+    await starter.click();
+    assert.equal(await starter.count(),0);
     const next=dialog.getByRole("button",{name:"選擇裝備",exact:true});
     assert.ok(await next.isDisabled());
-    for(let i=0;i<3;i++)await skill.nth(i).click();
+    const skills=size==="desktop"?["magnum","sword_dance","shield_bash","endure"]:["coldbolt","lightning","soul_strike","napalm"];
+    for(const skill of skills)await dialog.locator('[data-skill="'+skill+'"]').click();
+    await screen(page,"war-skills-"+size);
     await next.click();
     await dialog.locator('[data-slot="weapon"][data-variant="1"]').click();
     await screen(page,"war-gear-"+size);
@@ -76,7 +105,7 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
     assert.equal(details.map,"prt_throne");
     assert.equal(await page.evaluate(()=>window.__flagDisposals),1);
     assert.ok(details.world);
-    assert.deepEqual(details.slots,size==="desktop"?["bash","magnum","sword_dance","shield_bash"]:["firebolt","coldbolt","lightning","soul_strike"]);
+    assert.deepEqual(details.slots,skills);
     assert.equal(await page.locator("#battle-controls [data-battle-control=speed]:visible").count(),0);
     assert.ok(await page.evaluate(()=>window.__warGame().stats.ext.mayaCounter>0));
     assert.equal(details.weapon,"atk_bow");
@@ -103,6 +132,26 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
     await page.locator("#run-labels .war-rival").first().waitFor();
     if(process.env.GUILD_SCREENSHOTS)await page.screenshot({path:process.env.GUILD_SCREENSHOTS+"/native-"+label+".png"});
   }
+  const me=await a.evaluate(()=>window.__warGame().guildWar.me);
+  attack(war,me,1,5);
+  const countdown=a.locator("#guild-war-respawn");
+  await countdown.waitFor({timeout:5000});
+  const peer=await b.evaluate(()=>window.__warGame().guildWar.me);
+  const downState=await a.evaluate(id=>{
+    const g=window.__warGame(), target=g.enemies.find(e=>e.warId===id);
+    return {id,time:g.time,x:target.x,y:target.y};
+  },peer);
+  await b.keyboard.down("ArrowLeft");
+  try {
+    await a.waitForFunction(({id,time,x,y})=>{
+      const g=window.__warGame(), target=g.enemies.find(e=>e.warId===id);
+      return g.player.dead && g.time>time+.6 && target && Math.hypot(target.x-x,target.y-y)>10;
+    },downState,{timeout:4000});
+  } finally { await b.keyboard.up("ArrowLeft"); }
+  await a.locator("#guild-war-respawn b").filter({hasText:/[1-5]/}).waitFor({timeout:5000});
+  if(process.env.GUILD_SCREENSHOTS)await a.screenshot({path:process.env.GUILD_SCREENSHOTS+"/death.png"});
+  await countdown.waitFor({state:"hidden",timeout:10000});
+  assert.ok(await a.evaluate(()=>!window.__warGame().player.dead && window.__warGame().hp>0));
   const pos=await a.evaluate(()=>[window.__warGame().player.x,window.__warGame().player.y]);
   await a.keyboard.down("ArrowRight");
   await a.waitForFunction(([x,y])=>Math.hypot(window.__warGame().player.x-x,window.__warGame().player.y-y)>8,pos);

@@ -5,6 +5,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {execFileSync} from "node:child_process";
 import {createGuildWar,standings,newRound,creditCapture,allowedPoint} from "../server/guild-war.mjs";
+import {warNoticeText} from "../ro-survivors-frontend-2026-12-02/standalone-town-war-news.js";
 import {freshBuild,warBuild,warStats,WAR_JOBS,WAR_CARDS,STANDARD,SLOTS,HOUR,METAL_HP,WAR_PROTOCOL,CENTER} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
 
 const hero={name:"守衛",look:{job:"swordsman",gender:"m",equip:{weapon:1252}},cards:[4147],level:99};
@@ -26,6 +27,19 @@ test("guild war uses the current Tower pools and all distinct monster cards, inc
   assert.equal(Object.keys(WAR_CARDS).length,147);
 });
 
+test("every class can remove, replace or reorder its suggested starting skill",()=>{
+  for(const [job,def] of Object.entries(WAR_JOBS)){
+    const draft=freshBuild(job);
+    assert.deepEqual(draft.skills,[def.start]);
+    const skills=def.skills.filter(id=>id!==def.start).slice(0,def.limit);
+    assert.equal(skills.length,def.limit,job);
+    assert.deepEqual(warBuild(job,{...draft,skills})?.skills,skills,job);
+    const reordered=[...skills.slice(1),def.start];
+    assert.deepEqual(warBuild(job,{...draft,skills:reordered})?.skills,reordered,job);
+    assert.equal(warBuild(job,{...draft,skills:[...skills,def.start]}),null);
+  }
+});
+
 test("no saved gear, card copies, temporary duplicates, invalid slots or injected skill stats",()=>{
   const validate=patch=>warBuild("swordsman",{...build(),...patch});
   for(const patch of [
@@ -34,12 +48,43 @@ test("no saved gear, card copies, temporary duplicates, invalid slots or injecte
     {inventory:[{itemId:1101}]},{equipped:{}},{gear:{...build().gear,weapon:1101}},
     {gear:{...build().gear,armor:-1}},{gear:{...build().gear,refine:7}},
     {skills:["bash","bash","bash","bash"]},{skills:["bash","magnum"]},
-    {skills:["bash","magnum","endure","meteor_storm"]},{skills:["magnum","bash","endure","shield_bash"]},
+    {skills:["bash","magnum","endure","meteor_storm"]},{skills:["magnum","endure","shield_bash","firebolt"]},
   ])assert.equal(validate(patch),null,JSON.stringify(patch));
   assert.ok(validate({cards:[4147,4025,4146,4003,4006,4100,4004,4015,4010]}));
   for(const slot of Object.keys(SLOTS))for(const index of STANDARD[slot].keys())
     assert.ok(validate({gear:{...build().gear,[slot]:index}}));
   assert.equal(warStats("swordsman",validate({cards:[4146]})).mayaCounter,.1);
+});
+
+test("public town notices distinguish a capture from the final owner and exclude private identities",()=>{
+  let at=0;
+  const arena=createGuildWar({now:()=>at,owner:team("城主",0)});
+  const posted=[];
+  const stop=arena.subscribe(value=>posted.push(value));
+  const {id}=arena.join(user("private-seat","挑戰者"),hero,build(),0);
+  for(let seq=1;seq<=6;seq++){
+    at+=2000;
+    arena.control(id,{t:"native",seq,life:1,hits:[[0,3000,0]]});
+  }
+  // A status read can cross the hour before the next frame or SSE heartbeat.
+  at=HOUR;
+  arena.status();arena.tick();arena.status();
+  assert.deepEqual(posted,[
+    {kind:"capture",start:0,sequence:1,guild:"挑戰者",emblem:1,score:1,captures:1,kills:0},
+    {kind:"result",start:0,sequence:1,guild:"城主",emblem:1,score:1,captures:0,kills:0},
+  ]);
+  assert.match(warNoticeText(posted[0]).title,/挑戰者 攻佔/);
+  assert.match(warNoticeText(posted[1]).detail,/原城主 \+1/);
+  assert.equal(warNoticeText({...posted[0],emblem:-1}),null);
+  stop();
+  at+=HOUR;
+  arena.tick();
+  assert.equal(posted.length,2);
+  const vacant=createGuildWar({now:()=>at});
+  vacant.subscribe(value=>posted.push(value));
+  at+=HOUR;
+  vacant.tick();
+  assert.match(warNoticeText(posted[2]).detail,/無城主/);
 });
 
 test("scoring adds only the opening owner's point, then owner, kills, earliest to reach tied total",()=>{

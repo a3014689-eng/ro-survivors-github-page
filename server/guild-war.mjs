@@ -98,6 +98,22 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     events.push({kind,...detail});
   }
   const rank=()=>standings(round.rows,round.owner?.id);
+  // Publish at the scoring boundary. A status read can roll the round over
+  // before the next socket tick, even with no fighters left in the room.
+  const town = new Set();
+  function subscribe(listener) {
+    town.add(listener);
+    return () => town.delete(listener);
+  }
+  function announce(kind, match, row) {
+    if (failed || !town.size) return;
+    const notice = {kind, start:match.start, sequence:match.sequence, guild:row?.name ?? null};
+    if (row) Object.assign(notice, {
+      emblem:row.emblem, captures:row.captures, kills:row.kills,
+      score:row.captures + Number(row.id === match.owner?.id),
+    });
+    for (const send of town) send(notice);
+  }
   function boundary(at) {
     if(failed){
       if(at-lastSave>1000){lastSave=at;persist();}
@@ -112,11 +128,13 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     // With a vacant castle and no captures, a unique kill lead breaks the
     // zero-score tie. No guild reached a capture if everyone stayed at zero.
     const winner=top && (top.score>0 || top.kills>(rows[1]?.kills??0)) ? identity(top) : null;
+    const finished=round;
     const result={start:round.start,end:round.end,winner,rows};
     round=newRound(at,winner,result);
     players.clear();monsters.clear();seats.clear();events=[];pending.clear();budgets.clear();host=null;
     revision++;serial=0;mobSerial=0;nextSpawn=0;last=at;
     persist();
+    announce("result",finished,winner ? top : null);
   }
   function status() {
     const at=now();boundary(at);
@@ -235,6 +253,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
         creditCapture(round,row);
         record("capture",{guild:row.name,by:p.name});
         persist();
+        announce("capture",round,row);
       }
     }else if(id>0){
       hurt(p,target,dealt,at);
@@ -353,5 +372,5 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     return [...players.values(),...monsters.values()].map(p=>p.id>0?
       {id:p.id,name:p.name,guild:p.guild,look:{...p.look,equip:{weapon:WAR_WEAPONS[p.build.gear.weapon],shield:2101}},mhp:p.mhp}:{id:p.id,kind:p.kind,mhp:p.mhp,elite:p.elite});
   }
-  return {join,leave,control,status,tick,save,roster,rank,get start(){return round.start;}};
+  return {join,leave,control,status,tick,save,roster,rank,subscribe,get start(){return round.start;}};
 }
