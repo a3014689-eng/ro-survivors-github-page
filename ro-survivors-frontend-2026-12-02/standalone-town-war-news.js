@@ -1,23 +1,21 @@
+import { warStanding } from "./standalone-guild-war-ranking.js";
 import { emblem, guildEmblemArt } from "./standalone-guilds.js";
 
 const count = n => Number.isSafeInteger(n) && n >= 0;
 
 export function warNoticeText(notice) {
   if (!count(notice?.start) || !count(notice.sequence)) return null;
-  const { kind, guild, captures, score, kills } = notice;
+  const { kind, guild, kills } = notice;
   if (kind === "result" && guild === null) {
     return { title: "公會戰結算", detail: "本場結束，普隆德拉仍無城主。" };
   }
+  const { captures, openingOwner } = warStanding(notice);
   if (typeof guild !== "string" || !guild.trim() || guild.length > 64 || !guildEmblemArt(notice.emblem) ||
-      !count(captures) || !count(score) || !count(kills)) return null;
-  if (kind === "capture" && captures > 0) {
-    return { title: guild + " 攻佔華麗金屬", detail: "本場第 " + captures + " 次攻佔 · 總分 " + score };
-  }
-  if (kind === "result") {
-    const bonus = score > captures ? " · 原城主 +1" : "";
-    return { title: guild + " 佔領普隆德拉",
-      detail: "攻佔 " + captures + " 次" + bonus + " · 總分 " + score + " · 擊殺 " + kills + " 人" };
-  }
+      !count(notice.captures) || !count(captures) || !count(kills)) return null;
+  const name = (openingOwner ? "👑 " : "") + guild;
+  const detail = "攻佔 " + captures + " 次 · 擊殺 " + kills + " 人";
+  if (kind === "capture" && captures > 0) return { title: name + " 攻佔華麗金屬", detail };
+  if (kind === "result") return { title: name + " 佔領普隆德拉", detail };
   return null;
 }
 

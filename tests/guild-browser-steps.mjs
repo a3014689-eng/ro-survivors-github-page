@@ -78,7 +78,7 @@ export async function verifyGuilds({url,device,alice,bob,novice,newcomer,recruit
   await verifyFirstLogin(url,device,novice);
   await verifyGuildConflict(url,device,newcomer);
   const enter = async account => {
-    const p = await device(url,{width:1280,height:900});
+    const p = await device(url,{width:1280,height:900},!!war&&account===bob);
     p.setDefaultTimeout(9000);
     await p.locator("#save-guild").click();
     await login(p,account);
@@ -162,6 +162,38 @@ export async function verifyGuilds({url,device,alice,bob,novice,newcomer,recruit
     }
     await screen(a,"nameplate");
     await screen(b,"nameplate-mobile");
+    // A background tab can return with an expired play lease while its
+    // independent South Gate connection is still publishing Presence.
+    const peerId=await b.locator(".town-player-name").getAttribute("data-peer-id");
+    const presenceOfLeader=()=>town.presence(room).find(p=>p.id===peerId);
+    const originalBadge=presenceOfLeader().guild;
+    assert.ok(presenceOfLeader().friendContact);
+    await a.evaluate(()=>{
+      const now=Date.now;
+      Object.defineProperty(navigator,"onLine",{configurable:true,value:false});
+      try {
+        Date.now=()=>now()+61000;
+        document.dispatchEvent(new Event("visibilitychange"));
+      } finally { Date.now=now; }
+    });
+    await a.locator("#cloud-device[open]").waitFor();
+    await a.locator("#town-guild-chat").waitFor({state:"detached"});
+    for(let i=0;i<100&&presenceOfLeader()?.friendContact;i++)await b.waitForTimeout(30);
+    assert.equal(presenceOfLeader()?.friendContact,undefined);
+    assert.deepEqual(presenceOfLeader()?.guild,originalBadge);
+    assert.equal(presenceOfLeader().guildInvites,undefined);
+    for(const label of [a.locator(".lobby-name.self"),b.locator(".town-player-name")]){
+      assert.equal(await label.locator(".guild-tag").textContent(),"星光旅團 [會長]");
+      assert.ok(await label.locator(".guild-crest").isVisible());
+    }
+    await screen(b,"nameplate-idle");
+    await a.evaluate(()=>{
+      delete navigator.onLine;
+      window.dispatchEvent(new Event("online"));
+    });
+    await a.locator("#cloud-device").waitFor({state:"hidden"});
+    await a.locator("#town-guild-chat").waitFor();
+    console.log("Idle guild name and crest survived lease loss for both players while private guild chat closed.");
     await a.locator(".town-player-name").click();
     assert.equal(await invite(a).textContent(),"邀請入會");
     if(process.env.GUILD_SCREENSHOTS) await a.locator("#player-menu").screenshot({animations:"disabled",path:process.env.GUILD_SCREENSHOTS+"/player-menu.png"});

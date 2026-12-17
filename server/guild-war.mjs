@@ -1,7 +1,8 @@
 // The native engine reports movement and hits, as in cooperative battles.
 // Only this ledger resolves HP, eliminations, ownership and the hourly winner.
 import {existsSync,readFileSync,writeFileSync,renameSync} from "node:fs";
-import {CENTER,HOUR,METAL_HP,PVP_RATIO,RESPAWN,CELL,HALL,WAR_MAP,WAR_PROTOCOL,WAR_MONSTERS,WAR_WEAPONS,warBuild,warStats}
+import {CENTER,HOUR,METAL_HP,PVP_RATIO,RESPAWN,CELL,HALL,WAR_MAP,WAR_PROTOCOL,WAR_MONSTERS,WAR_WEAPONS,warAppearance,warBuild,warStats,
+  freshBuild,gearOptions,skillFits,equipWeapon}
   from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
 import {validatePartyProfile} from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
 
@@ -30,19 +31,56 @@ const cells=[[63,43],[70,43],[77,43],[77,50],[77,57],[70,57],[63,57],[63,50]];
 const spawnPoints=cells.map(([x,y])=>({x:(x+.5)*CELL,y:(y+.5)*CELL}));
 const gates=[[70,32],[70,63],[55,35],[85,35],[64,37],[76,37]].map(([x,y])=>({x:(x+.5)*CELL,y:(y+.5)*CELL}));
 const kinds=Object.keys(WAR_MONSTERS);
-const actions=new Set(["atk_sword","atk_bow","atk_rod"]);
+// A same-hour upgrade can restore a pre-talent seat. Keep the locked skills,
+// compatible cards and HP ratio while replacing incompatible pieces.
+function migrateSeat(p){
+  const {job,gender}=p.look, old=p.build, next=freshBuild(job);
+  next.skills=old.skills;
+  next.cards=old.cards;
+  const weapons=gearOptions(job,"weapon",gender);
+  const preferred=[old.gear.weapon,next.gear.weapon,...weapons].find(w=>
+    weapons.includes(w)&&next.skills.every(id=>skillFits(id,w)));
+  equipWeapon(next,preferred);
+  for(const k of Object.keys(next.gear)){
+    if(k!=="weapon"&&gearOptions(job,k,gender).includes(old.gear[k]))next.gear[k]=old.gear[k];
+  }
+  p.build=warBuild(job,next,gender);
+  p.stats=warStats(job,p.build);
+  p.hp=p.hp/p.mhp*p.stats.mhp;
+  p.mhp=p.stats.mhp;
+}
 const pose=a=>[a.id,a.x,a.y,Math.ceil(a.hp),a.face,a.respawn||0,a.life||0,a.attack||0,a.ready?1:0];
 const MAX_HIT=3000;
 
+// Cached clients still read score. It mirrors the single capture count and
+// never participates in ranking or settlement.
+function captureFields(captures, openingOwner) {
+  return {captures, openingOwner, score:captures};
+}
+
 export function standings(rows,original) {
-  return rows.map(row=>({...row,bonus:Number(row.id===original),score:row.captures+Number(row.id===original)}))
-    .sort((a,b)=>b.score-a.score || b.bonus-a.bonus || b.kills-a.kills || a.reached-b.reached);
+  return rows.map(row=>({...row,...captureFields(row.captures,row.id===original)}))
+    .sort((a,b)=>b.captures-a.captures || Number(b.openingOwner)-Number(a.openingOwner) ||
+      b.kills-a.kills || a.reached-b.reached);
 }
 
 export function newRound(now,owner=null,previous=null) {
   const start=Math.floor(now/HOUR)*HOUR;
-  const rows=owner?[{...owner,captures:0,kills:0,reached:0}]:[];
+  // The opening credit is not a strike: the first real break still uses epoch 0.
+  const rows=owner?[{...identity(owner),captures:1,kills:0,reached:0}]:[];
   return {start,end:start+HOUR,owner,holder:owner?.id??null,hp:METAL_HP,sequence:0,rows,previous};
+}
+
+function migrateCaptureCounts(round) {
+  // v1 saved the active round as raw breaks. Its previous result, however,
+  // was already ranked and marks that round's original owner with bonus.
+  const incumbent=round.rows.find(row=>row.id===round.owner?.id);
+  if(incumbent)incumbent.captures++;
+  if(round.previous){
+    round.previous.rows=round.previous.rows.map(({bonus,score,...row})=>{
+      return {...row,...captureFields(score ?? row.captures + Number(bonus===1),bonus===1)};
+    });
+  }
 }
 
 export function creditCapture(round,row) {
@@ -67,19 +105,24 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
   if(file&&existsSync(file)){
     // Fail closed rather than silently replacing a corrupt impact ledger.
     const saved=JSON.parse(readFileSync(file,"utf8"));
-    if(saved.v!==1||!Array.isArray(saved.round?.rows)||saved.round.end!==saved.round.start+HOUR||
+    if(![1,2].includes(saved.v)||!Array.isArray(saved.round?.rows)||saved.round.end!==saved.round.start+HOUR||
        !(saved.round.hp>0&&saved.round.hp<=METAL_HP))throw Error("Invalid guild war journal");
     round=saved.round;
+    if(saved.v===1){
+      migrateCaptureCounts(round);
+      dirty=true;
+    }
     seats=new Map(saved.seats);
     serial=saved.serial;
     for(const p of seats.values()){
+      if(p.build.talents===undefined)migrateSeat(p);
       p.ready=false;
-      if(!allowedPoint(p.x,p.y))place(p,now());
+      if(!allowedPoint(p.x,p.y))assignSpawnPoint(p);
     }
   }
   function save() {
     if(!file)return;
-    const body=JSON.stringify({v:1,round,seats:[...seats],serial});
+    const body=JSON.stringify({v:2,round,seats:[...seats],serial});
     writeFileSync(file+".tmp",body,{mode:0o600,flush:true});
     renameSync(file+".tmp",file);
     lastSave=now();
@@ -93,8 +136,8 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     }
   }
   function record(kind,detail){
-    // A busy frame can drop cosmetic casts, never a kill or capture.
-    if(events.length>=256&&!["capture","kill","revive"].includes(kind))return;
+    // Monster kill credit now drives private progression, even on busy frames.
+    if(events.length>=256&&!["capture","kill","revive","slain"].includes(kind))return;
     events.push({kind,...detail});
   }
   const rank=()=>standings(round.rows,round.owner?.id);
@@ -109,8 +152,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     if (failed || !town.size) return;
     const notice = {kind, start:match.start, sequence:match.sequence, guild:row?.name ?? null};
     if (row) Object.assign(notice, {
-      emblem:row.emblem, captures:row.captures, kills:row.kills,
-      score:row.captures + Number(row.id === match.owner?.id),
+      emblem:row.emblem, kills:row.kills, ...captureFields(row.captures,row.id===match.owner?.id),
     });
     for (const send of town) send(notice);
   }
@@ -126,8 +168,8 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     const rows=rank();
     const top=rows[0];
     // With a vacant castle and no captures, a unique kill lead breaks the
-    // zero-score tie. No guild reached a capture if everyone stayed at zero.
-    const winner=top && (top.score>0 || top.kills>(rows[1]?.kills??0)) ? identity(top) : null;
+    // zero-capture tie. No guild reached a capture if everyone stayed at zero.
+    const winner=top && (top.captures>0 || top.kills>(rows[1]?.kills??0)) ? identity(top) : null;
     const finished=round;
     const result={start:round.start,end:round.end,winner,rows};
     round=newRound(at,winner,result);
@@ -141,11 +183,16 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     return {protocol:WAR_PROTOCOL,now:at,start:round.start,end:round.end,owner:round.owner,holder:round.holder,
       epoch:round.sequence,metal:round.hp,maxMetal:METAL_HP,rows:rank(),previous:round.previous,paused:failed};
   }
-  function place(p,at) {
+  function assignSpawnPoint(p) {
     const index=(Math.floor(random()*spawnPoints.length)+p.id)%spawnPoints.length;
     Object.assign(p,spawnPoints[index]);
+  }
+  // A downed seat cannot move. Its last accepted position is also its
+  // revival position, even if the player reconnects after the countdown.
+  function beginLife(p,at) {
     p.hp=p.mhp;p.face=0;p.respawn=0;p.protect=at+2200;p.life=(p.life||0)+1;
     p.attack=0;p.lastMove=at;
+    dirty=true;
   }
   function join(user,rawProfile,loadout,start) {
     const at=now();boundary(at);
@@ -153,10 +200,10 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     if(start!==round.start)return {error:"ended"};
     const clean=validatePartyProfile(rawProfile);
     const job=clean?.look.promotion??clean?.look.job;
-    const build=clean&&warBuild(job,loadout);
+    const build=clean&&warBuild(job,loadout,clean.look.gender);
     if(!build)return {error:"build"};
-    const {gender,hair,hairColor,cloth,advancedOutfit}=clean.look;
-    const look={job,gender,hair,hairColor,cloth,advancedOutfit};
+    if(rawProfile.look.equip?.falcon===true)clean.look.equip.falcon=true;
+    const look=warAppearance(job,clean.look,build.gear.weapon);
     const old=seats.get(user.seat);
     if(old&&old.guild!==user.guild)return {error:"switched"};
     if(old&&(old.look.job!==job||JSON.stringify(old.build)!==JSON.stringify(build)))return {error:"locked",build:old.build,job:old.look.job};
@@ -168,14 +215,17 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     let p=old;
     if(!p) {
       const stats=warStats(job,build);
-      p={id:++serial,name:clean.name,look,guild:user.guild,build,stats,mhp:stats.mhp,
+      p={id:++serial,name:clean.name,guild:user.guild,build,stats,mhp:stats.mhp,
         revive:stats.revives||0};
-      place(p,at);
+      assignSpawnPoint(p);
+      beginLife(p,at);
       seats.set(user.seat,p);
     }
+    // A visit can refresh the display without resetting the locked kit or HP.
+    p.look=look;
     p.offline=0;p.ready=false;p.seq=0;p.lastPacket=at;p.lastMove=at;
     p.moveCredit=48;
-    if(p.respawn && at>=p.respawn)place(p,at);
+    if(p.respawn && at>=p.respawn)beginLife(p,at);
     players.set(p.id,p);revision++;
     dirty=true;
     return {id:p.id,spawn:pose(p),profile:{name:p.name,look:p.look}};
@@ -251,7 +301,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
       if(round.hp===0){
         const row=round.rows.find(r=>r.id===p.guild);
         creditCapture(round,row);
-        record("capture",{guild:row.name,by:p.name});
+        record("capture",{guild:row.name,by:p.name,captures:row.captures});
         persist();
         announce("capture",round,row);
       }
@@ -338,7 +388,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     if(Array.isArray(input.casts))for(const cast of input.casts.slice(0,8)){
       if(!validDuelCast(cast))continue;
       const skill=cast[0].replace(/@bow$/,"");
-      if(!p.build.skills.includes(skill)&&!actions.has(skill))continue;
+      if(!p.build.skills.includes(skill)&&skill!==WAR_WEAPONS[p.build.gear.weapon].attack)continue;
       p.attack=at;
       record("cast",{from:id,cast});
     }
@@ -354,7 +404,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
       settle(at);
       for(const p of players.values()){
         if(p.offline&&p.offline<=at){players.delete(p.id);revision++;continue;}
-        if(p.respawn&&at>=p.respawn)place(p,at);
+        if(p.respawn&&at>=p.respawn)beginLife(p,at);
       }
       if(!eligible(players.get(host)))host=[...players.values()].find(eligible)?.id??null;
       if(host)spawn(at);
@@ -370,7 +420,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
   }
   function roster(){
     return [...players.values(),...monsters.values()].map(p=>p.id>0?
-      {id:p.id,name:p.name,guild:p.guild,look:{...p.look,equip:{weapon:WAR_WEAPONS[p.build.gear.weapon],shield:2101}},mhp:p.mhp}:{id:p.id,kind:p.kind,mhp:p.mhp,elite:p.elite});
+      {id:p.id,name:p.name,guild:p.guild,look:p.look,mhp:p.mhp}:{id:p.id,kind:p.kind,mhp:p.mhp,elite:p.elite});
   }
   return {join,leave,control,status,tick,save,roster,rank,subscribe,get start(){return round.start;}};
 }
