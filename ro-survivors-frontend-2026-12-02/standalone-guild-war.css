@@ -310,6 +310,46 @@ html.phone-ui #hud #guild-war-hud {
 html.phone-ui #hud:has(#guild-war-hud) #buffs { top:calc(var(--ph-top) + 200px); }
 html.phone-ui #hud #guild-war-hud .war-list { max-height:32dvh; }
 
+/* Keep the two timers distinct from the personal respawn prompt. */
+#guild-war .war-phase:not([hidden]), #guild-war-hud .war-metal-wait span {
+  font-weight:700;font-variant-numeric:tabular-nums;line-height:1.4;
+  color:#ffe79a;background:linear-gradient(#294575,#172d50);
+}
+#guild-war .war-phase:not([hidden]) {
+  text-align:center;padding:5px 10px;font-size:14px;overflow-wrap:anywhere;
+}
+#guild-war-hud .war-metal-wait { flex:0 0 100%;pointer-events:none; }
+#guild-war-hud .war-metal-wait span {
+  display:inline-block;
+  border:1px solid #f4cf72;border-radius:6px;box-shadow:0 2px 5px #100a2240;
+  padding:4px 9px;font-size:clamp(12px,1.1vw,15px);
+}
+html.phone-ui #hud:has(.war-metal-wait:not([hidden])) #buffs { top:calc(var(--ph-top) + 228px); }
+#guild-war-capture {
+  position:fixed;inset:0;margin:auto;box-sizing:border-box;
+  width:min(420px,calc(100vw - 32px));padding:24px 20px 28px;
+  color:#fff;text-align:center;overflow-wrap:anywhere;
+  border:2px solid #ffdb84;border-radius:14px;
+  background:linear-gradient(#36568c,#13294e 78%);
+  box-shadow:0 8px 36px #090b2080,inset 0 0 0 3px #ffffff18;
+  text-shadow:0 2px 3px #071a39;
+}
+#guild-war-capture::backdrop { background:#08152d73; }
+#guild-war-capture strong {
+  display:flex;align-items:center;justify-content:center;gap:10px;
+  font-size:clamp(19px,4.8vw,25px);line-height:1.35;color:#fff2c3;
+}
+#guild-war-capture .guild-crest { width:38px;height:38px;flex:none; }
+#guild-war-capture [role=timer] { margin-top:8px;font-size:18px;font-weight:700; }
+#guild-war-capture b { color:#ffdb79;font:inherit;font-size:32px;font-variant-numeric:tabular-nums; }
+#guild-war-capture i {
+  position:absolute;left:22px;right:22px;bottom:14px;height:4px;
+  background:#ffdb79;border-radius:3px;transform-origin:left;transform:scaleX(var(--remaining));
+}
+body:has(#guild-war-capture[open]) :is(#picker,#pause,#guild-war-hud,#guild-war-respawn,#boss-bar) {
+  visibility:hidden;pointer-events:none;
+}
+
 /* The arena stays visible and interactive while the server counts down. */
 #guild-war-respawn {
   position:absolute; top:66%; left:50%; transform:translate(-50%,-50%);

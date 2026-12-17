@@ -251,7 +251,7 @@ async function verifyProgression(a,b,war){
       if(rival)g.guildWar.strike(rival,3000);
     },180);
   });
-  // The 5% PvP multiplier, evasion and random chest defenses can extend a duel.
+  // The guild war PvP multiplier, evasion and random chest defenses can extend a duel.
   await b.waitForFunction(()=>window.__warGame().player.dead,null,{timeout:60000});
   await a.evaluate(()=>clearInterval(window.__warDuel));
   await b.waitForFunction(()=>!window.__warGame().player.dead,null,{timeout:15000});
@@ -623,7 +623,36 @@ async function verifyWarParty({a,b,alice,bob,guildDB,war,click,guild,screen}){
   // party must be able to enter the fresh battle without a page reload.
   farmTo(war,5);
   for(const p of [a,b])await p.locator("#picker:not(.hidden)").waitFor();
-  attack(war,0,0,Math.ceil(METAL_HP/3000),"challenger");
+  const banner="#guild-war-capture[open]";
+  const countdownServer="restartAt" in war.arena.status();
+  // Earlier v5 servers go straight to restart. Exercise the new countdown on
+  // the mobile client with the two wire messages, leaving desktop on that path.
+  const replayCapture=seconds=>b.evaluate(seconds=>{
+    const data=JSON.stringify({t:"captured",guild:"攻城旅團",emblem:5,seconds});
+    window.__warConnection.dispatchEvent(new MessageEvent("message",{data}));
+  },seconds);
+  if(countdownServer)attack(war,0,0,Math.ceil(METAL_HP/3000),"challenger");
+  else await replayCapture(10);
+  const spectators=countdownServer?[a,b]:[b];
+  for(const p of spectators){
+    await p.locator(banner).waitFor();
+    assert.match(await p.locator(banner).innerText(),/攻城旅團公會已佔領/);
+    assert.match(await p.locator(banner).innerText(),/\d+ 秒後重新開始/);
+    assert.ok(await p.locator("#picker").isHidden());
+    assert.equal(await p.locator("#guild-war[open]").count(),0);
+    if(process.env.GUILD_SCREENSHOTS)
+      await p.screenshot({path:process.env.GUILD_SCREENSHOTS+"/capture-countdown-"+(p===a?"desktop":"mobile")+".png"});
+  }
+  const before=Number(await b.locator(banner+" b").textContent());
+  if(countdownServer){
+    // Disconnect during the countdown and recover the shared deadline over HTTP.
+    await b.evaluate(()=>window.__warConnection.close());
+    war.advance(2000);
+  }else await replayCapture(8);
+  for(const p of spectators)await p.waitForFunction(n=>
+    Number(document.querySelector("#guild-war-capture b")?.textContent)<n,before);
+  if(countdownServer)war.advance(8000);
+  else attack(war,0,0,Math.ceil(METAL_HP/3000),"challenger");
   const restart=war.arena.status();
   assert.equal(restart.epoch,1);
   assert.equal(restart.holder,"challenger");
@@ -631,6 +660,8 @@ async function verifyWarParty({a,b,alice,bob,guildDB,war,click,guild,screen}){
   assert.equal(restart.metal,142000);
   for(const p of [a,b]){
     await p.locator("#guild-war[open] .war-bottom").getByText(/戰場已重開/).waitFor({timeout:50000});
+    assert.equal(await p.locator(banner).count(),0);
+    assert.match(await p.locator("#guild-war .war-phase").innerText(),/\d+ 秒後可攻擊華麗金屬/);
     assert.ok(await p.locator("#picker").isHidden());
     await p.locator("#war-enter").filter({hasText:"組隊進場"}).waitFor();
   }
@@ -638,7 +669,14 @@ async function verifyWarParty({a,b,alice,bob,guildDB,war,click,guild,screen}){
   await a.locator("#war-enter").click();
   await b.locator("#war-enter").click();
   for(const p of [a,b]){
-    await p.locator(".war-focus:disabled").filter({hasText:/無敵 \d+ 秒/}).waitFor({timeout:30000});
+    await p.locator(".war-focus:disabled").filter({hasText:"金屬無敵"}).waitFor({timeout:30000});
+    assert.match(await p.locator(".war-metal-wait").innerText(),/\d+ 秒後可攻擊華麗金屬/);
+    assert.ok(await p.evaluate(()=>{
+      const hint=document.querySelector(".war-metal-wait span").getBoundingClientRect();
+      const hp=document.querySelector("#boss-bar .bar")?.getBoundingClientRect();
+      return hint.left>=0&&hint.right<=innerWidth&&hint.bottom<=innerHeight&&
+        (!hp||hint.right<=hp.left||hint.top>=hp.bottom||hint.bottom<=hp.top);
+    }),"the timer must fit on screen without covering the metal health bar");
     assert.deepEqual(await p.evaluate(()=>{
       const g=window.__warGame();
       return [g.level,g.zeny,g.chestsOpened,g.runItems.slots.size,g.enemies.some(e=>e.warId===0&&!e.dead)];
@@ -649,7 +687,10 @@ async function verifyWarParty({a,b,alice,bob,guildDB,war,click,guild,screen}){
     await p.screenshot({path:process.env.GUILD_SCREENSHOTS+"/metal-protected-"+(p===a?"desktop":"mobile")+".png"});
   }
   war.advance(30000);
-  for(const p of [a,b])await p.locator(".war-focus:enabled").filter({hasText:"鎖定金屬"}).waitFor();
+  for(const p of [a,b]){
+    await p.locator(".war-focus:enabled").filter({hasText:"鎖定金屬"}).waitFor();
+    assert.ok(await p.locator(".war-metal-wait").isHidden());
+  }
   console.log("Capture returned the party to preparation, reset growth and protected the new Emperium.");
   for(const p of [a,b]){
     await p.locator(".war-leave").click();
@@ -720,7 +761,7 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
     assert.ok((await dialog.locator(".war-defense").innerText()).includes("/ "+METAL_HP));
     await checkRanking(tables.nth(1),status.previous.rows);
     assert.match(await dialog.innerText(),/整點時的守方另得 5 分/);
-    assert.match(await dialog.innerText(),/來自敵方玩家的傷害降至原本的 5%/);
+    assert.match(await dialog.innerText(),/來自敵方玩家的傷害降至原本的 10%/);
     assert.equal(await dialog.getByText(/總分|原城主加分/).count(),0);
     if(process.env.GUILD_SCREENSHOTS)await page.screenshot({path:process.env.GUILD_SCREENSHOTS+"/standings-"+size+".png"});
     await dialog.getByRole("button",{name:"歷史戰績"}).click();
@@ -870,10 +911,10 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
       const mesh=model.children[0];
       // The renderer parks the source image at 1x1 once it is on the GPU.
       const map=mesh.material.uniforms.map.value;
-      return {x:model.position.x,z:model.position.z,vertices:mesh.geometry.attributes.position.count,
+      return {x:model.position.x,z:model.position.z,scale:model.scale.toArray(),vertices:mesh.geometry.attributes.position.count,
         textured:map.userData.ready===true||map.image.width===256};
     });
-    assert.deepEqual(metal,{x:CENTER.x,z:CENTER.y,vertices:414,textured:true});
+    assert.deepEqual(metal,{x:CENTER.x,z:CENTER.y,scale:[2,2,2],vertices:414,textured:true});
     // Narrow screens use the status button in place of the boss bar.
     const health=desktop ? await page.locator("#boss-bar").textContent()
       : await page.locator(".war-ranks").getAttribute("title");

@@ -9,7 +9,7 @@ import {createGuildWar,standings,newRound,creditCapture,allowedPoint} from "../s
 import {warLoadout} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-loadout.js";
 import {warNoticeText} from "../ro-survivors-frontend-2026-12-02/standalone-town-war-news.js";
 import {warStanding} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-ranking.js";
-import {freshBuild,warBuild,warStats,WAR_JOBS,WAR_CARDS,WAR_MONSTERS,WAR_WEAPONS,WAR_ACTIONS,WAR_TALENTS,warSkillPool,warSkillSelection,gearOptions,warSlots,skillFits,equipWeapon,validWarTalents,HOUR,METAL_HP,WAR_PROTOCOL,CENTER,CELL} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
+import {freshBuild,warBuild,warStats,WAR_JOBS,WAR_CARDS,WAR_MONSTERS,WAR_WEAPONS,WAR_ACTIONS,WAR_TALENTS,warSkillPool,warSkillSelection,gearOptions,warSlots,skillFits,equipWeapon,validWarTalents,HOUR,METAL_HP,PVP_RATIO,WAR_PROTOCOL,CENTER,CELL} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
 
 const hero={name:"守衛",look:{job:"swordsman",gender:"m",equip:{weapon:1252}},cards:[4147],level:99};
 const user=(id,guild=id)=>({seat:id,guild,name:guild,emblem:1});
@@ -751,7 +751,7 @@ test("one shared metal, respawning monsters, rejoin, disk recovery and exact hou
   assert.equal(createGuildWar(options).status().previous.winner.id,"a");
 });
 
-test("enemy players take 5% before defenses, allies are immune and only one kill is credited",()=>{
+test("enemy players take 10% before defenses, allies are immune and only one kill is credited",()=>{
   let at=0;
   const arena=createGuildWar({now:()=>at,random:()=>.25});
   const b=build(); b.gear.shield=1;b.gear.armor=0;b.gear.shoes=1;
@@ -766,7 +766,7 @@ test("enemy players take 5% before defenses, allies are immune and only one kill
   const first=arena.tick().events.filter(e=>e.kind==="hurt");
   assert.equal(first.length,1);
   assert.equal(first[0].to,enemy);
-  assert.equal(first[0].amount,5);
+  assert.equal(first[0].amount,10);
   const ack={receipts:[[first[0].id,4]]};
   send(ally,2,ack);
   send(enemy,2,ack);
@@ -774,10 +774,11 @@ test("enemy players take 5% before defenses, allies are immune and only one kill
   const hp=()=>arena.tick().entities.find(e=>e[0]===enemy)[3];
   const remaining=warStats("swordsman",b).mhp-4;
   assert.equal(hp(),remaining);
-  for(let i=0;i<Math.ceil(remaining/150);i++){
+  const damagePerHit=3000*PVP_RATIO;
+  for(let i=0;i<Math.ceil(remaining/damagePerHit);i++){
     at+=2000;send(a,3+i,{hits:[[enemy,3000,1]]});
     at+=950;
-    assert.equal(hp(),Math.max(0,remaining-(i+1)*150),"unanswered hits still deal 5%");
+    assert.equal(hp(),Math.max(0,remaining-(i+1)*damagePerHit),"unanswered hits still deal 10%");
   }
   assert.equal(arena.rank().find(r=>r.id==="a").kills,1);
   at+=7000;
@@ -823,7 +824,7 @@ for(const mode of ["online","rejoin during countdown","rejoin after countdown","
     move(1,...position);
     assert.deepEqual(row().slice(1,3),position);
     at=2300;
-    for(let seq=1;seq<=Math.ceil(spawn[3]/150);seq++){
+    for(let seq=1;seq<=Math.ceil(spawn[3]/(3000*PVP_RATIO));seq++){
       arena.control(attacker.id,{t:"native",life:1,seq,hits:[[id,3000,1]]});
       at+=900;
       const target=row();

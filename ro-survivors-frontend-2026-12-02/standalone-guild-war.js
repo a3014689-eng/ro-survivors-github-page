@@ -1,9 +1,9 @@
 import { warRanking } from "./standalone-guild-war-ranking.js";
 import { mountWarHistory } from "./standalone-guild-war-history.js";
 import {partyServerURL} from "./standalone-party-client.js";
-import {WAR_JOBS,WAR_CARDS,STANDARD,WAR_STAGE,WAR_MONSTERS,WAR_WEAPONS,WAR_PROTOCOL,METAL_PROTECTION_MS,PVP_RATIO,freshBuild,warBuild,warStats,
+import {WAR_JOBS,WAR_CARDS,STANDARD,WAR_STAGE,WAR_MONSTERS,WAR_WEAPONS,WAR_PROTOCOL,WAR_RESTART_MS,METAL_PROTECTION_MS,PVP_RATIO,freshBuild,warBuild,warStats,
   warAppearance,gearOptions,warSlots,warSkillSelection,equipWeapon,validWarTalents,guaranteedChests,chestLimit} from "./standalone-guild-war-rules.js";
-import {mountNativeWar} from "./standalone-guild-war-view.js";
+import {mountNativeWar,metalWaitText} from "./standalone-guild-war-view.js";
 import {warLoadout,WAR_RECORD_SLOTS} from "./standalone-guild-war-loadout.js";
 
 // Cosmetic inventory icons for the issued variants, in STANDARD order.
@@ -14,6 +14,7 @@ const labels={
   membership:"會籍已變更，請重新確認。",unavailable:"戰鬥服務暫時無法驗證會籍。",
   build:"請確認職業天賦、技能、裝備與插槽。", ended:"上一場已結束，請重新開啟公會戰。",
   switched:"本場已代表另一公會參戰。",replaced:"已在其他視窗出戰。",
+  restarting:"華麗金屬已被擊破，請等倒數結束再進場。",
   restarted:"華麗金屬已被擊破，戰場已重開，請重新進場。",
   party:"隊伍或連線已變更，請全員確認隊伍後重新進場。",
   party_guild:"組隊進場須全員加入同一個公會，隊伍尚未進場。",
@@ -47,7 +48,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
   const root=text("dialog",null,"ro-window");
   root.id="guild-war";root.setAttribute("aria-label","公會戰");
   root.innerHTML='<div class="ro-title"><strong>公會戰 · 普隆德拉</strong><button type="button" class="ro-btn small">返回公會</button></div>'+
-    '<div class="war-sheet"><div class="war-round"></div><nav></nav><section></section>'+
+    '<div class="war-sheet"><div class="war-round"></div><div class="war-phase" role="timer" hidden></div><nav></nav><section></section>'+
     '<div class="war-bottom"><span role="status"></span></div></div>';
   const get=key=>root.querySelector(key), content=get("section"), status=get('[role="status"]');
   const tools=get(".war-bottom"),head=get(".war-round"),nav=get("nav");
@@ -106,6 +107,50 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       },true));
       records=mountWarHistory(host,endpoint.href+"/history");
     });
+  }
+  const phase=get(".war-phase");
+  const occupied=name=>name+(name.endsWith("公會")?"":"公會")+"已佔領";
+  let phaseTimer,receivedAt=0,victory;
+  function setRound(next){
+    round=next;
+    receivedAt=performance.now();
+    updatePhase();
+  }
+  // Use server time, including time spent loading the town between sieges.
+  function updatePhase(){
+    clearTimeout(phaseTimer);
+    const owner=round.rows.find(row=>row.id===round.holder);
+    const left=(round.restartAt||round.metalProtectedUntil)-round.now-(performance.now()-receivedAt);
+    const seconds=Math.ceil(left/1000);
+    const enter=get("#war-enter");
+    if(enter)enter.disabled=!!round.restartAt&&seconds>0;
+    phase.hidden=!(seconds>0);
+    if(seconds>0){
+      phase.textContent=round.restartAt
+        ? occupied(owner.name)+"，"+seconds+" 秒後重新開始。"
+        : metalWaitText(seconds,owner?.name===guild);
+      phaseTimer=setTimeout(updatePhase,left-(seconds-1)*1000+5);
+    }else if(round.restartAt&&!scene&&!disposed){
+      validUntil=0;
+      void loadStatus(true);
+    }
+  }
+  function showCapture({guild:name,emblem:crest,seconds}){
+    if(!victory){
+      clearInterval(renew);
+      arena?.captured();
+      victory=text("dialog");
+      victory.id="guild-war-capture";
+      victory.setAttribute("aria-label","城池攻佔");
+      victory.innerHTML='<strong></strong><div role="timer"><b></b> 秒後重新開始。</div><i aria-hidden="true"></i>';
+      victory.querySelector("strong").append(emblem(crest),text("span",occupied(name)));
+      victory.oncancel=e=>e.preventDefault();
+      victory.onkeydown=e=>e.stopPropagation();
+      document.body.append(victory);
+      victory.showModal();
+    }
+    victory.querySelector("b").textContent=seconds;
+    victory.style.setProperty("--remaining",seconds*1000/WAR_RESTART_MS);
   }
   function header(){
     head.replaceChildren(
@@ -197,7 +242,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     }else if(page==="records"){
       renderRecords();
     }else{
-      content.append(text("p",`華麗金屬被擊破後，全員回戰前準備，最後一擊的公會改為防守。金屬重生時回滿血，全場共用 ${METAL_PROTECTION_MS/1000} 秒無敵時間。來自敵方玩家的傷害降至原本的 ${PVP_RATIO*100}%，同公會免傷。`),
+      content.append(text("p",`華麗金屬被擊破後，最後一擊的公會改為防守。倒數 ${WAR_RESTART_MS/1000} 秒後，全員回到戰前準備。金屬重生時回滿血，全場共用 ${METAL_PROTECTION_MS/1000} 秒無敵時間。來自敵方玩家的傷害降至原本的 ${PVP_RATIO*100}%，同公會免傷。`),
         text("p",round?.holdPoints
           ? `👑 原城主開場已有 1 次攻佔。每次攻佔得 1 分，整點時的守方另得 ${round.holdPoints} 分。最高分獲勝，同分依序看原城主、擊殺數、先達成者。`
           : "👑 原城主開場已有 1 次攻佔。攻佔最多者獲勝，並列時原城主優先，其餘先比擊殺數，再比達成順序。"));
@@ -309,6 +354,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     },true);
     if(grouped)notify("全隊 "+party.mids.length+" 人須同公會。各自確認後一起出現在同一角。");
     enter.id="war-enter";
+    enter.disabled=!!round?.restartAt&&!phase.hidden;
     tools.append(enter);
   }
   const cardCapacity=slots=>Object.values(slots).reduce((n,[,count])=>n+count,0);
@@ -650,7 +696,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       const wasLocked=locked;
       if((round?.start??saved?.start)!==next.start)locked=false;
       if(wasLocked&&!locked)applyCharacterTalents();
-      round=next;
+      setRound(next);
       validUntil=began+Math.min(5000,next.end-next.now-1000);
       if(records)return next;
       header();
@@ -676,11 +722,13 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
   function dispose(){
     records?.destroy();
     if(disposed)return;
+    clearTimeout(phaseTimer);victory?.remove();
     disposed=true;closeTalents?.();stop();root.remove();onClose();
   }
   async function leave(mode,detail){
     if(returning||disposed)return;
     returning=true;
+    victory?.remove();victory=null;
     stop();
     const previous=scene;
     arena?.destroy();arena=null;
@@ -694,7 +742,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     if(mode==="close"){dispose();return;}
     if(!root.open)root.showModal();
     if(mode==="finish")finish(detail);
-    else{step(readyPage());notify(detail);}
+    else{header();step(readyPage());notify(detail);}
   }
   function fail(reason){void leave("error",reason);}
   function launch(packet) {
@@ -724,23 +772,41 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     // Both dialogs must be out of the browser's top layer before the native
     // canvas takes focus. Keep the same authenticated transport while loading.
     scene={};
+    clearTimeout(phaseTimer);
     root.close();suspend();
     const runtime=native.launch({session:packet,build:kit,quit,takeParty,active:()=>!returning&&!disposed,
       create(game,adapters){
         arena=mountNativeWar({game,session:packet,build:kit,native:adapters,emblem,send,quit});
         return arena;
       }});
-    scene=runtime;
+    scene=runtime;scene.start=packet.start;
     runtime.buffer=event=>{if(event.t==="roster")roster=event;if(event.t==="frame")frame=event;};
     runtime.loading.then(()=>{
       if(scene!==runtime||returning||disposed)return;
       runtime.buffer=null;
+      if(victory)return arena.captured();
       if(roster)arena.receive(roster);
       if(frame)arena.receive(frame);
     }).catch(error=>{
       console.warn("[guild war] Could not enter castle",error);
       if(!returning)fail("無法載入普隆德拉王座廳，請重新進場。");
     });
+  }
+  function restarted(packet){
+    setRound(packet);validUntil=0;entryEpoch=undefined;
+    const holder=packet.rows.find(row=>row.id===packet.holder)?.name;
+    return leave("restart",(holder?holder+" 攻佔城池。":"")+"戰場已重開，等級和寶箱已重算。");
+  }
+  // A connection lost during the countdown can no longer resume its old seat.
+  async function recoverCapture(){
+    const next=await loadStatus(true);
+    if(disposed||returning||!scene)return;
+    if(!next)return fail(labels.unavailable);
+    if(next.start!==scene.start)return leave("finish",next.previous);
+    if(!next.restartAt)return restarted(next);
+    const owner=next.rows.find(row=>row.id===next.holder);
+    showCapture({guild:owner.name,emblem:owner.emblem,seconds:Math.ceil((next.restartAt-next.now)/1000)});
+    retry=setTimeout(recoverCapture,Math.min(1000,next.restartAt-next.now));
   }
   async function connect(rejoin=false,party){
     if(disposed||returning||connecting)return;
@@ -754,11 +820,13 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     try{
       // A pass is single-use. Only request it on entry, in parallel with
       // status if that lookup is still running or needs refreshing.
-      const [state,pass]=await Promise.all([loadStatus(),grouped?null:ticket()]);
+      const [state,pass]=await Promise.all([loadStatus(rejoin),grouped?null:ticket()]);
       if(disposed||returning)return;
       if(!rejoin&&JSON.stringify(party)!==JSON.stringify(getParty()))return fail(labels.party);
       if(!state || state.paused)return fail(status.textContent===labels.upgrade?labels.upgrade:"公會戰服務尚未開放或暫停中。");
       if(start!==undefined&&state.start!==start)return leave("finish",state.previous);
+      if(state.restartAt)return rejoin?recoverCapture():fail(labels.restarting);
+      if(rejoin&&state.epoch!==entryEpoch)return restarted(state);
       if(wasLocked&&!locked&&selection().needsConfirmation)return fail("新場次已套用角色天賦，請重新確認出戰技能。");
       if(!grouped&&!pass)return fail(labels.membership);
       const url=new URL(endpoint);
@@ -795,6 +863,10 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
           return;
         }
         if(packet.t==="error"){
+          if(packet.error==="restarting"){
+            if(scene){stop();return recoverCapture();}
+            void loadStatus(true);
+          }
           if(packet.error==="locked"&&packet.job===job&&warBuild(job,packet.build,gender)){
             restoreLocked(packet.build);remember();
             return fail("本場配置已恢復，請再按進入戰場。");
@@ -802,11 +874,8 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
           return fail(packet.error==="locked"?"請換回本場原職業。":labels[packet.error]??"無法加入公會戰。");
         }
         if(packet.t==="result")return leave("finish",packet);
-        if(packet.t==="restart"){
-          round=packet;validUntil=0;entryEpoch=undefined;
-          const holder=packet.rows.find(row=>row.id===packet.holder)?.name;
-          return leave("restart",(holder?holder+" 攻佔城池。":"")+"戰場已重開，等級和寶箱已重算。");
-        }
+        if(packet.t==="captured")return showCapture(packet);
+        if(packet.t==="restart")return restarted(packet);
         if(packet.t==="welcome"){
           clearTimeout(timeout);
           connecting=false;retries=0;locked=true;entryEpoch=packet.epoch;
@@ -820,7 +889,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
           renew=setInterval(async()=>{
             try{
               const token=await ticket();
-              if(ws!==socket)return;
+              if(ws!==socket||victory)return;
               if(token)ws.send(JSON.stringify({t:"renew",token}));
               else fail(labels.membership);
             }catch{if(socket===ws)ws.close();}
@@ -830,6 +899,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       ws.onclose=()=>{
         if(disposed||socket!==ws)return;
         stop();
+        if(victory)return recoverCapture();
         if(!arena||++retries>3)return fail("戰場連線中斷，請重新加入。");
         arena.suspend();
         report("連線中斷，正在重新加入…");
@@ -846,6 +916,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     if(content.querySelector(".war-crown"))content.append(text("p","👑 原城主開場已計入 1 次攻佔，同分時優先獲勝。"));
     content.scrollTop=0;
     tools.replaceChildren(historyButton(()=>finish(result)),button("下一場",()=>{
+      clearTimeout(phaseTimer);phase.hidden=true;
       locked=false;round=null;
       applyCharacterTalents();
       header();step(readyPage());void loadStatus();

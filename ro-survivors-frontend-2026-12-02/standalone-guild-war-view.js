@@ -6,17 +6,23 @@ import {CENTER,HALL,CELL,RESPAWN,targetNid,warXpNext,MAX_PERSONAL_LEVELS} from "
 function emperium(game,assets){
   const model=game.world3d.addSceneryModels(assets,[0],CENTER.x,CENTER.y);
   model.name="guild-war-emperium";
+  model.scale.setScalar(2); // Visual only. The attack target keeps its original radius.
   const ground=model.position.y;
   const light=model.children[0].material.uniforms.ambient.value;
   let lastHit=-Infinity;
   return {
     hit(){lastHit=game.time;},
+    hide(){model.visible=false;},
     update(){
       model.rotation.y=game.time*.65;
       model.position.y=ground+7+Math.sin(game.time*2)*5;
       light.setScalar(.55+Math.max(0,.45-(game.time-lastHit)*2.5));
     },
   };
+}
+
+export function metalWaitText(seconds,defense){
+  return seconds+" 秒後"+(defense?"敵方":"")+"可攻擊華麗金屬";
 }
 
 function makeHud(game,session,emblem,quit){
@@ -26,7 +32,9 @@ function makeHud(game,session,emblem,quit){
   group.innerHTML='<button type="button" class="ro-btn small war-focus">鎖定金屬</button>'+
     '<button type="button" class="ro-btn small war-ranks" aria-expanded="false">戰況</button>'+
     '<button type="button" class="ro-btn small war-leave">離場</button>'+
-    '<div class="war-progress"></div><div class="war-list ro-window" hidden></div>';
+    '<div class="war-progress"></div><div class="war-metal-wait" role="timer" hidden><span></span></div>'+
+    '<div class="war-list ro-window" hidden></div>';
+  const protection=group.querySelector(".war-metal-wait"),waitLabel=protection.firstElementChild;
   const progress=group.querySelector(".war-progress"),cost=document.getElementById("chest-cost");
   const list=group.querySelector(".war-list"),button=group.querySelector(".war-ranks");
   const details=document.createElement("div");
@@ -85,7 +93,10 @@ function makeHud(game,session,emblem,quit){
         countdown.style.setProperty("--remaining",Math.min(1,respawnMs/RESPAWN));
       }
       focus.disabled=defense||respawnMs>0||metalWait>0;
-      focus.textContent=metalWait>0?"金屬無敵 "+metalWait+" 秒":defense?"防守金屬":locked?"解除鎖定":"鎖定金屬";
+      protection.hidden=!metalWait;
+      const message=metalWait?metalWaitText(metalWait,defense):"";
+      if(waitLabel.textContent!==message)waitLabel.textContent=message;
+      focus.textContent=metalWait>0?"金屬無敵":defense?"防守金屬":locked?"解除鎖定":"鎖定金屬";
       focus.title=metalWait>0?"華麗金屬無敵中，剩餘 "+metalWait+" 秒":defense?"守方不能攻擊華麗金屬":"";
     },
     destroy(){game.events.onBosses([]);group.remove();countdown.remove();},
@@ -372,7 +383,7 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit}){
     growth.sync(packet);
   }
   function update(dt){
-    if(!active||!loaded)return;
+    if(!active||!loaded||g.guildWar.captured)return;
     metal.update();
     growth.update();
     hud.growth(growth);
@@ -449,6 +460,12 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit}){
       growth.reconnect(next);
       seq=0;life=next.spawn[6];hits.clear();casts=[];receipts=[];attacks.clear();support=[];healing=0;
       resetPos(next.spawn);update(0);
+    },
+    captured(){
+      g.guildWar.captured=g.guildWar.waiting=true;
+      g.releaseKeys();g.movePath=null;
+      remove(0);metal.hide();
+      g.events.onBosses([]);
     },
     suspend(){
       g.releaseKeys();g.movePath=null;g.guildWar.waiting=true;
